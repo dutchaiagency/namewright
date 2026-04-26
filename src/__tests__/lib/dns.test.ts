@@ -61,8 +61,8 @@ describe('aggregateDomainStatus', () => {
     expect(aggregateDomainStatus('enotfound', null, 'available')).toBe('available')
   })
 
-  it('returns uncertain when DNS ENOTFOUND but no secondary confirmation', () => {
-    expect(aggregateDomainStatus('enotfound', null, null)).toBe('uncertain')
+  it('returns available when DNS ENOTFOUND and secondaries are silent', () => {
+    expect(aggregateDomainStatus('enotfound', null, null)).toBe('available')
   })
 
   it('returns uncertain on DNS error with no secondary data', () => {
@@ -105,12 +105,12 @@ describe('checkAllDomains', () => {
     expect(result.get('Acmely')?.tlds.com).toBe('available')
   })
 
-  it('returns uncertain when DNS ENOTFOUND and RDAP fails', async () => {
+  it('returns available when DNS ENOTFOUND and RDAP fails', async () => {
     mockLookup.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
     mockFetchByUrl({ 'rdap.org': { status: 500 } })
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
-    expect(result.get('Acmely')?.tlds.com).toBe('uncertain')
+    expect(result.get('Acmely')?.tlds.com).toBe('available')
   })
 
   it('returns available via WhoisJSON when WHOISJSON_API_KEY is set and RDAP fails', async () => {

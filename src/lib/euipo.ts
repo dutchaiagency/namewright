@@ -190,10 +190,8 @@ async function searchTrademarks(
 function scoreFromMarks(marks: EuipoMark[]): TrademarkCheckResult['risk'] {
   const live = marks.filter(isLiveMark)
   if (live.length === 0) return 'low'
-  // EUIPO direct doesn't return a relevance score, so fall back to count-based
-  // bucketing. The Signa side handles severity weighting; EUIPO acts as a
-  // confirming/disconfirming signal.
-  if (live.length === 1) return 'moderate'
+  // EUIPO direct uses an exact verbalElement match, so ANY live hits in the
+  // searched class constitute high filing risk.
   return 'high'
 }
 

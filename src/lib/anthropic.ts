@@ -982,8 +982,9 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 
 # Instructions
 - Assess trademark risk using the data provided. When conflicts are listed, cite specific marks by name in trademarkNotes — include the mark text and at least one identifying detail (registration number, office, or class). When no conflicts are listed, state that clearly. Do NOT invent marks that are not in the provided conflict data.
-- When the data includes a "Coverage note:" line, you MUST preserve its meaning verbatim at the START of trademarkNotes for that candidate. Examples: "No live conflicts found in Signa + EUIPO." (both registries returned no live conflicts in the searched databases — this is preliminary screening, not legal clearance), "Sources disagree (Signa: high, EUIPO: low); using worst-case." (registry results conflict), or "EUIPO check unavailable; risk reflects Signa-only data." (one source failed). This tells the user how confident the risk grade is.
-- Use only the trademarkRisk value provided in the data — do not re-bucket it.
+- When the data includes a "Coverage note:" line, you MUST preserve its meaning verbatim at the START of trademarkNotes for that candidate.
+- Use the provided trademarkRisk as the base. If the conflict data shows an exact match on a live mark in the primary searched office and it is NOT already marked as "high" risk, upgrade it to "high" and explain the severe conflict in the notes.
+- For Australia / APAC reports: prioritize mentioning "IP Australia (IPAU)" in nextSteps and trademarkNotes as the primary office for filing, noting that the search includes WIPO results as a proxy for APAC coverage.
 - Copy domain status values exactly as provided — do not alter them.
 - For each TLD marked as "taken" or "likely taken", suggest 2-3 creative alternate domain strings (e.g. getbrandname.com, trybrandname.io). Leave "alternates" as an empty array if no TLD is taken or likely taken.
 - Select the 3 candidates with the best combined trademark safety and domain availability as topPicks. If fewer than 3 candidates are clearly defensible, include only those that are and explain the constraint in "reasoning".

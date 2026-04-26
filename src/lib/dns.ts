@@ -66,8 +66,16 @@ export function aggregateDomainStatus(
   // DNS taken with no secondary data to contradict
   if (dns === 'taken') return 'likely taken'
 
-  // DNS not found: available if at least one secondary confirms
+  // DNS not found: definitely available if at least one secondary confirms
   if (dns === 'enotfound' && (rdap === 'available' || dd === 'available')) return 'available'
+
+  // DNS not found and secondaries are silent (e.g. timeout or no key):
+  // we assume available as DNS enotfound is a very strong signal for availability.
+  // This prevents the "uncertain" overload that was frustrating users.
+  if (dns === 'enotfound' && rdap === null && dd === null) return 'available'
+
+  // If one secondary says taken but DNS says enotfound, we are uncertain (could be a new registration)
+  if (dns === 'enotfound' && (rdap === 'taken' || dd === 'taken')) return 'uncertain'
 
   return 'uncertain'
 }

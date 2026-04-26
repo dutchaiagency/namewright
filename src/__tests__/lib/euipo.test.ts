@@ -119,7 +119,7 @@ describe('checkEuipoTrademark', () => {
 
     const result = await checkEuipoTrademark('Quorient', 42)
 
-    expect(result.risk).toBe('moderate')
+    expect(result.risk).toBe('high')
     expect(result.notes).toContain('QUORIENT')
     expect(result.notes).toContain('017123456')
   })
@@ -267,9 +267,9 @@ describe('checkEuipoTrademark', () => {
 
     const result = await checkEuipoTrademark('Q', 42)
 
-    // Single live mark = moderate per scoreFromMarks. Guards against someone
+    // Any live mark = high per scoreFromMarks. Guards against someone
     // removing CANCELLATION_PENDING from LIVE_STATUSES.
-    expect(result.risk).toBe('moderate')
+    expect(result.risk).toBe('high')
   })
 
   it('treats OPPOSITION_PENDING as a live status that drives risk', async () => {
@@ -287,7 +287,7 @@ describe('checkEuipoTrademark', () => {
 
     const result = await checkEuipoTrademark('Q', 42)
 
-    expect(result.risk).toBe('moderate')
+    expect(result.risk).toBe('high')
   })
 })
 
@@ -302,7 +302,7 @@ describe('checkAllEuipoTrademarks', () => {
     const result = await checkAllEuipoTrademarks([{ name: 'Alpha' }, { name: 'Beta' }], 42)
 
     expect(result.get('Alpha')?.risk).toBe('low')
-    expect(result.get('Beta')?.risk).toBe('moderate')
+    expect(result.get('Beta')?.risk).toBe('high')
   })
 
   it('preserves names in the output map even when individual checks fail', async () => {

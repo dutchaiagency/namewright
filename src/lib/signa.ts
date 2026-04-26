@@ -65,16 +65,30 @@ interface SignaSearchResponse {
 // Severity buckets a single live result. Signa's relevance_score is calibrated
 // 0-100 — empirically anything ≥80 is a near-collision, 50-80 is a meaningful
 // signal worth flagging, below 50 is noise.
-function bucketResult(r: SignaSearchResult): TrademarkRisk {
+function bucketResult(candidateName: string, r: SignaSearchResult): TrademarkRisk {
   if (r.status?.primary !== 'active') return 'uncertain' // dead marks don't drive risk
+
+  const markText = (r.mark_text ?? '').toLowerCase().trim()
+  const candidate = candidateName.toLowerCase().trim()
+  const isExact = markText === candidate
+
+  // Exact matches on live marks are ALWAYS high risk, even if Signa's
+  // relevance score is slightly depressed (e.g. by owner name proximity).
+  if (isExact) return 'high'
+
   if (r.relevance_score >= 80) return 'high'
   if (r.relevance_score >= 50) return 'moderate'
   return 'low'
 }
 
 // Worst-wins across live results. Dead marks contribute nothing to risk.
-export function scoreFromResults(results: SignaSearchResult[]): TrademarkRisk {
-  const liveBuckets = results.filter((r) => r.status?.primary === 'active').map(bucketResult)
+export function scoreFromResults(
+  candidateName: string,
+  results: SignaSearchResult[]
+): TrademarkRisk {
+  const liveBuckets = results
+    .filter((r) => r.status?.primary === 'active')
+    .map((r) => bucketResult(candidateName, r))
   if (liveBuckets.length === 0) return 'low'
   return liveBuckets.reduce<TrademarkRisk>(
     (worst, current) => (RISK_RANK[current] > RISK_RANK[worst] ? current : worst),
@@ -173,7 +187,7 @@ export async function checkTrademark(
     const response = await searchSignaTrademarks(apiKey, candidateName, niceClass, offices)
     const data = response.data ?? []
     const conflicts = data.map(toConflict)
-    const risk = scoreFromResults(data)
+    const risk = scoreFromResults(candidateName, data)
 
     return {
       candidateName,
