@@ -1,18 +1,35 @@
-import { lookup } from 'dns/promises'
+import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
 import type { CandidateProposal, DomainAvailability, DomainSignals, DomainStatus } from './types'
 import logger from './logger'
 
 type DnsResult = 'taken' | 'enotfound' | 'error'
 type LayerResult = 'taken' | 'available' | null
 
-async function checkDns(hostname: string): Promise<DnsResult> {
+// Probes SOA, NS and A records in parallel. Any positive result → 'taken'.
+// Only when all three return ENOTFOUND/ENODATA do we treat the domain as
+// genuinely absent. The previous lookup()-based check only saw A/AAAA, which
+// mis-reported registered-but-A-less domains (parked, email-only, NS-only)
+// as ENOTFOUND — see vettaro.com regression in dns.test.ts.
+async function probeRecord(fn: () => Promise<unknown>): Promise<'taken' | 'notfound' | 'error'> {
   try {
-    await lookup(hostname)
-    return 'taken'
+    const records = await fn()
+    if (Array.isArray(records)) return records.length > 0 ? 'taken' : 'notfound'
+    return records ? 'taken' : 'notfound'
   } catch (err) {
-    const e = err as NodeJS.ErrnoException
-    return e.code === 'ENOTFOUND' ? 'enotfound' : 'error'
+    const code = (err as NodeJS.ErrnoException).code
+    return code === 'ENOTFOUND' || code === 'ENODATA' ? 'notfound' : 'error'
   }
+}
+
+async function checkDns(hostname: string): Promise<DnsResult> {
+  const [soa, ns, a] = await Promise.all([
+    probeRecord(() => resolveSoa(hostname)),
+    probeRecord(() => resolveNs(hostname)),
+    probeRecord(() => resolve4(hostname)),
+  ])
+  if (soa === 'taken' || ns === 'taken' || a === 'taken') return 'taken'
+  if (soa === 'notfound' && ns === 'notfound' && a === 'notfound') return 'enotfound'
+  return 'error'
 }
 
 async function checkRdap(hostname: string): Promise<LayerResult> {

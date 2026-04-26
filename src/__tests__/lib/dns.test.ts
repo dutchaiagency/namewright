@@ -1,10 +1,16 @@
-jest.mock('dns/promises', () => ({ lookup: jest.fn() }))
+jest.mock('dns/promises', () => ({
+  resolveSoa: jest.fn(),
+  resolveNs: jest.fn(),
+  resolve4: jest.fn(),
+}))
 
-import { lookup } from 'dns/promises'
+import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
 import { checkAllDomains, aggregateDomainStatus } from '@/lib/dns'
 import type { CandidateProposal } from '@/lib/types'
 
-const mockLookup = lookup as jest.Mock
+const mockResolveSoa = resolveSoa as jest.Mock
+const mockResolveNs = resolveNs as jest.Mock
+const mockResolve4 = resolve4 as jest.Mock
 
 const CANDIDATES: CandidateProposal[] = [
   { name: 'Acmely', style: 'invented', rationale: 'Good.' },
@@ -26,6 +32,18 @@ function mockFetchByUrl(handlers: Record<string, { status: number; body?: unknow
     }
     return Promise.resolve({ ok: false, status: 500, json: async () => ({}) })
   })
+}
+
+function mockDnsHasRecords(): void {
+  mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+  mockResolveNs.mockResolvedValue(['ns1.example.com'])
+  mockResolve4.mockResolvedValue(['1.2.3.4'])
+}
+
+function mockDnsEnotfound(): void {
+  mockResolveSoa.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+  mockResolveNs.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+  mockResolve4.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
 }
 
 describe('aggregateDomainStatus', () => {
@@ -76,13 +94,15 @@ describe('aggregateDomainStatus', () => {
 
 describe('checkAllDomains', () => {
   beforeEach(() => {
-    mockLookup.mockReset()
+    mockResolveSoa.mockReset()
+    mockResolveNs.mockReset()
+    mockResolve4.mockReset()
     delete process.env.WHOISJSON_API_KEY
     mockFetchByUrl({ 'rdap.org': { status: 500 } })
   })
 
   it('returns taken when DNS resolves and RDAP confirms registration', async () => {
-    mockLookup.mockResolvedValue({ address: '1.2.3.4', family: 4 })
+    mockDnsHasRecords()
     mockFetchByUrl({ 'rdap.org': { status: 200 } })
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
@@ -90,7 +110,7 @@ describe('checkAllDomains', () => {
   })
 
   it('returns likely taken when DNS resolves but RDAP fails', async () => {
-    mockLookup.mockResolvedValue({ address: '1.2.3.4', family: 4 })
+    mockDnsHasRecords()
     mockFetchByUrl({ 'rdap.org': { status: 500 } })
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
@@ -98,7 +118,7 @@ describe('checkAllDomains', () => {
   })
 
   it('returns available when DNS ENOTFOUND and RDAP returns 404', async () => {
-    mockLookup.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockDnsEnotfound()
     mockFetchByUrl({ 'rdap.org': { status: 404 } })
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
@@ -106,7 +126,7 @@ describe('checkAllDomains', () => {
   })
 
   it('returns available when DNS ENOTFOUND and RDAP fails', async () => {
-    mockLookup.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockDnsEnotfound()
     mockFetchByUrl({ 'rdap.org': { status: 500 } })
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
@@ -115,7 +135,7 @@ describe('checkAllDomains', () => {
 
   it('returns available via WhoisJSON when WHOISJSON_API_KEY is set and RDAP fails', async () => {
     process.env.WHOISJSON_API_KEY = 'test-key'
-    mockLookup.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockDnsEnotfound()
     mockFetchByUrl({
       'rdap.org': { status: 500 },
       'whoisjson.com': { status: 200, body: { available: true } },
@@ -127,7 +147,7 @@ describe('checkAllDomains', () => {
 
   it('populates tldSignals with the raw per-source values captured during checking', async () => {
     process.env.WHOISJSON_API_KEY = 'test-key'
-    mockLookup.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockDnsEnotfound()
     mockFetchByUrl({
       'rdap.org': { status: 404 },
       'whoisjson.com': { status: 200, body: { available: true } },
@@ -139,7 +159,7 @@ describe('checkAllDomains', () => {
   })
 
   it('captures null signals when sources return no usable data', async () => {
-    mockLookup.mockResolvedValue({ address: '1.2.3.4', family: 4 })
+    mockDnsHasRecords()
     mockFetchByUrl({ 'rdap.org': { status: 500 } })
     // WHOISJSON_API_KEY unset → registrar returns null
 
@@ -150,7 +170,7 @@ describe('checkAllDomains', () => {
 
   it('returns taken via WhoisJSON when API reports available=false', async () => {
     process.env.WHOISJSON_API_KEY = 'test-key'
-    mockLookup.mockResolvedValue({ address: '1.2.3.4', family: 4 })
+    mockDnsHasRecords()
     mockFetchByUrl({
       'rdap.org': { status: 500 },
       'whoisjson.com': { status: 200, body: { available: false } },
@@ -162,14 +182,16 @@ describe('checkAllDomains', () => {
   })
 
   it('returns uncertain on unexpected DNS error', async () => {
-    mockLookup.mockRejectedValue(Object.assign(new Error('ETIMEOUT'), { code: 'ETIMEOUT' }))
+    mockResolveSoa.mockRejectedValue(Object.assign(new Error('ETIMEOUT'), { code: 'ETIMEOUT' }))
+    mockResolveNs.mockRejectedValue(Object.assign(new Error('ETIMEOUT'), { code: 'ETIMEOUT' }))
+    mockResolve4.mockRejectedValue(Object.assign(new Error('ETIMEOUT'), { code: 'ETIMEOUT' }))
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
     expect(result.get('Acmely')?.tlds.com).toBe('uncertain')
   })
 
   it('only checks the requested TLDs', async () => {
-    mockLookup.mockResolvedValue({ address: '1.2.3.4', family: 4 })
+    mockDnsHasRecords()
 
     const result = await checkAllDomains([CANDIDATES[0]], ['com', 'net'])
     expect(Object.keys(result.get('Acmely')?.tlds ?? {})).toEqual(['com', 'net'])
@@ -177,11 +199,13 @@ describe('checkAllDomains', () => {
   })
 
   it('returns results for all candidates even if one fails entirely', async () => {
-    mockLookup
-      .mockResolvedValueOnce({ address: '1.2.3.4', family: 4 }) // Acmely .com
-      .mockResolvedValueOnce({ address: '1.2.3.4', family: 4 }) // Acmely .io
-      .mockResolvedValueOnce({ address: '1.2.3.4', family: 4 }) // Acmely .co
+    mockResolveSoa
+      .mockResolvedValueOnce({ nsname: 'ns1', hostmaster: 'a.b' }) // Acmely .com
+      .mockResolvedValueOnce({ nsname: 'ns1', hostmaster: 'a.b' }) // Acmely .io
+      .mockResolvedValueOnce({ nsname: 'ns1', hostmaster: 'a.b' }) // Acmely .co
       .mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockResolveNs.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockResolve4.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
     expect(result.has('Acmely')).toBe(true)
@@ -190,9 +214,46 @@ describe('checkAllDomains', () => {
 
   it('lowercases and strips spaces from name for DNS lookup', async () => {
     const spaced: CandidateProposal[] = [{ name: 'My Brand', style: 'compound', rationale: 'x.' }]
-    mockLookup.mockResolvedValue({ address: '1.2.3.4', family: 4 })
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue([])
+    mockResolve4.mockResolvedValue([])
 
     await checkAllDomains(spaced, ['com'])
-    expect(mockLookup).toHaveBeenCalledWith('my-brand.com')
+    expect(mockResolveSoa).toHaveBeenCalledWith('my-brand.com')
+  })
+
+  it('returns taken when domain has only SOA records (no A)', async () => {
+    // Regression: vettaro.com case — registered domain with NS/SOA but no A record.
+    // The old lookup()-based check returned ENOTFOUND for this and the pipeline
+    // mis-reported the domain as potentially available.
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1.example.com', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue([])
+    mockResolve4.mockRejectedValue(Object.assign(new Error('ENODATA'), { code: 'ENODATA' }))
+    mockFetchByUrl({ 'rdap.org': { status: 200 } })
+
+    const result = await checkAllDomains([CANDIDATES[0]], ['com'])
+    expect(result.get('Acmely')?.tlds.com).toBe('taken')
+    expect(result.get('Acmely')?.tldSignals?.com.dns).toBe('taken')
+  })
+
+  it('returns taken when domain has only NS records (no SOA, no A)', async () => {
+    mockResolveSoa.mockRejectedValue(Object.assign(new Error('ENODATA'), { code: 'ENODATA' }))
+    mockResolveNs.mockResolvedValue(['ns1.example.com'])
+    mockResolve4.mockRejectedValue(Object.assign(new Error('ENODATA'), { code: 'ENODATA' }))
+    mockFetchByUrl({ 'rdap.org': { status: 500 } })
+
+    const result = await checkAllDomains([CANDIDATES[0]], ['com'])
+    expect(result.get('Acmely')?.tlds.com).toBe('likely taken')
+  })
+
+  it('returns enotfound only when SOA, NS and A all return notfound', async () => {
+    mockResolveSoa.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockResolveNs.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockResolve4.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    mockFetchByUrl({ 'rdap.org': { status: 404 } })
+
+    const result = await checkAllDomains([CANDIDATES[0]], ['com'])
+    expect(result.get('Acmely')?.tldSignals?.com.dns).toBe('enotfound')
+    expect(result.get('Acmely')?.tlds.com).toBe('available')
   })
 })
