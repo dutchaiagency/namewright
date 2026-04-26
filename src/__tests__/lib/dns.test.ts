@@ -313,4 +313,30 @@ describe('checkAllDomains', () => {
     await checkAllDomains([CANDIDATES[0]], ['xyz'])
     expect(seen.some((u) => u.startsWith('https://rdap.org/domain/acmely.xyz'))).toBe(true)
   })
+
+  it('returns for_sale when NS records match a marketplace pattern', async () => {
+    // Real-world signature: markfront.com NS = ns1.afternic.com / ns2.afternic.com
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue(['ns1.afternic.com', 'ns2.afternic.com'])
+    mockResolve4.mockResolvedValue([])
+    mockFetchByUrl({ 'rdap.verisign.com': { status: 200 } })
+
+    const result = await checkAllDomains([CANDIDATES[0]], ['com'])
+    expect(result.get('Acmely')?.tlds.com).toBe('for_sale')
+  })
+
+  it('returns for_sale for atom.com / dan.com / sedoparking patterns', async () => {
+    for (const ns of ['ns1.atom.com', 'ns1.dan.com', 'ns1.sedoparking.com', 'ns1.bodis.com']) {
+      mockResolveSoa.mockReset()
+      mockResolveNs.mockReset()
+      mockResolve4.mockReset()
+      mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+      mockResolveNs.mockResolvedValue([ns, ns.replace('ns1', 'ns2')])
+      mockResolve4.mockResolvedValue([])
+      mockFetchByUrl({ 'rdap.verisign.com': { status: 200 } })
+
+      const result = await checkAllDomains([CANDIDATES[0]], ['com'])
+      expect(result.get('Acmely')?.tlds.com).toBe('for_sale')
+    }
+  })
 })

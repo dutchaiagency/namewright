@@ -59,7 +59,7 @@ async function callWithRateLimitRetry<T>(
 
 const VALID_STYLES = new Set(['descriptive', 'invented', 'metaphorical', 'acronym', 'compound'])
 const VALID_RISKS = new Set(['low', 'moderate', 'high', 'uncertain'])
-const VALID_DOMAIN_STATUS = new Set(['available', 'taken', 'likely taken', 'uncertain'])
+const VALID_DOMAIN_STATUS = new Set(['available', 'taken', 'likely taken', 'for_sale', 'uncertain'])
 
 // Nice Class 42: computer software and SaaS services. Used as a fallback when
 // inference fails — most of our traffic is software but the inference step
@@ -986,6 +986,7 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 - Use the provided trademarkRisk as the base. If the conflict data shows an exact match on a live mark in the primary searched office and it is NOT already marked as "high" risk, upgrade it to "high" and explain the severe conflict in the notes.
 - For Australia / APAC reports: prioritize mentioning "IP Australia (IPAU)" in nextSteps and trademarkNotes as the primary office for filing, noting that the search includes WIPO results as a proxy for APAC coverage.
 - Copy domain status values exactly as provided — do not alter them.
+- A status of "for_sale" means the domain is registered but listed on a domain marketplace (Afternic, Dan.com, Sedo, etc.). Surface this in alternates and nextSteps as a positive signal — these are commonly buyable, sometimes inexpensive. Phrase customer-facing copy as "registered, listed for sale on marketplace" rather than "taken".
 - For each TLD marked as "taken" or "likely taken", suggest 2-3 creative alternate domain strings (e.g. getbrandname.com, trybrandname.io). Leave "alternates" as an empty array if no TLD is taken or likely taken.
 - Select the 3 candidates with the best combined trademark safety and domain availability as topPicks. If fewer than 3 candidates are clearly defensible, include only those that are and explain the constraint in "reasoning".
 - 6-DIMENSION SCORING: Evaluate every candidate from 1 to 10 across: Name Quality, Strategic Fit, Trademark Signal, Domain Signal, Differentiation, and Expansion Potential.
@@ -1002,7 +1003,7 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 Call the record_report tool to output your answer.
 Valid values for "style": "descriptive", "invented", "metaphorical", "acronym", "compound".
 Valid values for "trademarkRisk": "low", "moderate", "high", "uncertain".
-Valid values for domain TLDs: "available", "taken", "likely taken", "uncertain".`
+Valid values for domain TLDs: "available", "taken", "likely taken", "for_sale", "uncertain".`
 
 export async function synthesiseReport(
   req: GenerateRequest,
@@ -1118,7 +1119,13 @@ Produce the final brand name report as JSON.`
                               type: 'object',
                               additionalProperties: {
                                 type: 'string',
-                                enum: ['available', 'taken', 'likely taken', 'uncertain'],
+                                enum: [
+                                  'available',
+                                  'taken',
+                                  'likely taken',
+                                  'for_sale',
+                                  'uncertain',
+                                ],
                               },
                               description:
                                 'Each TLD exactly as provided in the candidate data mapped to its status',

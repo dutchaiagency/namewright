@@ -2,34 +2,58 @@ import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
 import type { CandidateProposal, DomainAvailability, DomainSignals, DomainStatus } from './types'
 import logger from './logger'
 
-type DnsResult = 'taken' | 'enotfound' | 'error'
+type DnsResult = 'taken' | 'enotfound' | 'error' | 'parked'
 type LayerResult = 'taken' | 'available' | null
+
+// NS suffixes used by the major domain marketplaces. Domains pointing
+// here are typically registered-but-listed-for-sale — a different signal
+// from "registered and actively in use", and one that is positively
+// actionable for the customer (often buyable, sometimes cheap).
+const PARKING_NS_PATTERNS = [
+  /\.afternic\.com\.?$/i, // GoDaddy / Afternic marketplace
+  /\.atom\.com\.?$/i, // atom.com marketplace
+  /\.dan\.com\.?$/i, // Dan.com marketplace
+  /\.undeveloped\.com\.?$/i, // Undeveloped (now Dan)
+  /\.sedoparking\.com\.?$/i, // Sedo
+  /\.parkingcrew\.net\.?$/i, // ParkingCrew
+  /\.bodis\.com\.?$/i, // Bodis
+  /\.uniregistrymarket\.link\.?$/i, // Uniregistry
+]
+
+function isParkingNs(records: string[]): boolean {
+  return records.some((ns) => PARKING_NS_PATTERNS.some((p) => p.test(ns)))
+}
 
 // Probes SOA, NS and A records in parallel. Any positive result → 'taken'.
 // Only when all three return ENOTFOUND/ENODATA do we treat the domain as
 // genuinely absent. The previous lookup()-based check only saw A/AAAA, which
 // mis-reported registered-but-A-less domains (parked, email-only, NS-only)
 // as ENOTFOUND — see vettaro.com regression in dns.test.ts.
-async function probeRecord(fn: () => Promise<unknown>): Promise<'taken' | 'notfound' | 'error'> {
-  try {
-    const records = await fn()
-    if (Array.isArray(records)) return records.length > 0 ? 'taken' : 'notfound'
-    return records ? 'taken' : 'notfound'
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code
-    return code === 'ENOTFOUND' || code === 'ENODATA' ? 'notfound' : 'error'
-  }
-}
-
+//
+// NS records are inspected directly so a marketplace-parked NS suffix
+// short-circuits to 'parked' before the generic taken check.
 async function checkDns(hostname: string): Promise<DnsResult> {
-  const [soa, ns, a] = await Promise.all([
-    probeRecord(() => resolveSoa(hostname)),
-    probeRecord(() => resolveNs(hostname)),
-    probeRecord(() => resolve4(hostname)),
+  const [soa, ns, a] = await Promise.allSettled([
+    resolveSoa(hostname),
+    resolveNs(hostname),
+    resolve4(hostname),
   ])
-  if (soa === 'taken' || ns === 'taken' || a === 'taken') return 'taken'
-  if (soa === 'notfound' && ns === 'notfound' && a === 'notfound') return 'enotfound'
-  return 'error'
+
+  const nsRecords = ns.status === 'fulfilled' ? ns.value : []
+  if (nsRecords.length > 0 && isParkingNs(nsRecords)) return 'parked'
+
+  const anyTaken =
+    soa.status === 'fulfilled' ||
+    nsRecords.length > 0 ||
+    (a.status === 'fulfilled' && a.value.length > 0)
+  if (anyTaken) return 'taken'
+
+  const allNotFound = [soa, ns, a].every((r) => {
+    if (r.status === 'fulfilled') return false
+    const code = (r.reason as NodeJS.ErrnoException)?.code
+    return code === 'ENOTFOUND' || code === 'ENODATA'
+  })
+  return allNotFound ? 'enotfound' : 'error'
 }
 
 // Per-TLD RDAP endpoint routing. Registry-direct endpoints are dramatically
@@ -102,6 +126,10 @@ export function aggregateDomainStatus(
   rdap: LayerResult,
   dd: LayerResult
 ): DomainStatus {
+  // Marketplace NS is a high-confidence positive signal — bypass the
+  // two-source aggregation rule below.
+  if (dns === 'parked') return 'for_sale'
+
   // Strong taken: DNS active + at least one secondary confirms
   if (dns === 'taken' && (rdap === 'taken' || dd === 'taken')) return 'taken'
   // Both secondaries agree taken (covers parked domains with no DNS)

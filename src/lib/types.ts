@@ -2,14 +2,14 @@ export const SUPPORTED_TLDS = ['com', 'io', 'co', 'net', 'org', 'app', 'dev', 'a
 export type SupportedTld = (typeof SUPPORTED_TLDS)[number]
 export const DEFAULT_TLDS: SupportedTld[] = ['com', 'io', 'co']
 
-export type DomainStatus = 'available' | 'taken' | 'likely taken' | 'uncertain'
+export type DomainStatus = 'available' | 'taken' | 'likely taken' | 'for_sale' | 'uncertain'
 
 // Raw per-source signals captured during domain checking. Exposed to the
 // user as a "confidence matrix" so they see why a status is what it is,
 // rather than trusting a black-box label. null = source returned no signal
 // (API down, rate-limited, or not configured — e.g. WhoisJSON without key).
 export interface DomainSignals {
-  dns: 'taken' | 'enotfound' | 'error' | null
+  dns: 'taken' | 'enotfound' | 'error' | 'parked' | null
   rdap: 'taken' | 'available' | null
   registrar: 'taken' | 'available' | null
 }
