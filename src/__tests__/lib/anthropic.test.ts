@@ -34,6 +34,7 @@ import {
   validateStyleDistribution,
 } from '@/lib/anthropic'
 import type { ReportData } from '@/lib/types'
+import logger from '@/lib/logger'
 
 const VALID_REPORT: ReportData = {
   summary: 'A test product',
@@ -578,6 +579,91 @@ describe('synthesiseReport', () => {
         VERIFIED
       )
     ).rejects.toThrow('Model did not call the')
+  })
+
+  it('clamps LLM trademarkRisk up to verified server-side floor', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+    const verified = [
+      {
+        name: 'BREX',
+        style: 'acronym' as const,
+        rationale: 'Acronym candidate.',
+        trademark: {
+          candidateName: 'BREX',
+          risk: 'high' as const,
+          notes: 'Active conflicts: BREX, #7145951 USPTO.',
+          sources: ['Signa (USPTO)'],
+          conflicts: [
+            {
+              markText: 'BREX',
+              office: 'uspto' as const,
+              jurisdiction: 'us',
+              niceClasses: [42],
+              registrationNumber: '7145951',
+              ownerName: 'Brex Inc.',
+              isLive: true,
+              relevanceScore: 100,
+            },
+          ],
+        },
+        domains: {
+          tlds: { com: 'likely taken' as const, io: 'likely taken' as const },
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'tool_use',
+          name: 'record_report',
+          input: {
+            summary: 'BREX test.',
+            recommendation: 'BREX.',
+            rejectedCandidates: [],
+            candidates: [
+              {
+                name: 'BREX',
+                style: 'acronym',
+                rationale: 'Acronym candidate.',
+                trademarkRisk: 'moderate', // LLM downgraded
+                trademarkNotes: 'BREX is held by Brex Inc.',
+                domains: {
+                  tlds: { com: 'likely taken', io: 'likely taken' },
+                  alternates: [],
+                },
+              },
+            ],
+            topPicks: [],
+          },
+        },
+      ],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    })
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].trademarkRisk).toBe('high')
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidate: 'BREX',
+        llm: 'moderate',
+        verified: 'high',
+        event: 'auto_fix_risk_clamp',
+      }),
+      expect.any(String)
+    )
+    warnSpy.mockRestore()
   })
 })
 

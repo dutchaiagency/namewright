@@ -1241,7 +1241,26 @@ Produce the final brand name report as JSON.`
     const verifiedByName = new Map(verified.map((v) => [v.name, v]))
     for (const c of report.candidates) {
       const v = verifiedByName.get(c.name)
-      if (v?.domains.tldSignals) {
+      if (!v) continue
+
+      // Trust-but-verify (1): clamp trademarkRisk to the verified floor.
+      // The LLM is instructed to escalate to 'high' on exact matches but is
+      // not forbidden from downgrading — empirically it does, e.g. rating
+      // BREX as 'moderate' despite three live exact-match Brex Inc. regs.
+      if (RISK_RANK[c.trademarkRisk] < RISK_RANK[v.trademark.risk]) {
+        logger.warn(
+          {
+            candidate: c.name,
+            llm: c.trademarkRisk,
+            verified: v.trademark.risk,
+            event: 'auto_fix_risk_clamp',
+          },
+          'LLM downgraded trademark risk below verified — clamping to verified floor'
+        )
+        c.trademarkRisk = v.trademark.risk
+      }
+
+      if (v.domains.tldSignals) {
         c.domains.tldSignals = v.domains.tldSignals
       }
     }
