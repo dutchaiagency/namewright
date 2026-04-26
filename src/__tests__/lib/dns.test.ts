@@ -6,6 +6,7 @@ jest.mock('dns/promises', () => ({
 
 import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
 import { checkAllDomains, aggregateDomainStatus } from '@/lib/dns'
+import logger from '@/lib/logger'
 import type { CandidateProposal } from '@/lib/types'
 
 const mockResolveSoa = resolveSoa as jest.Mock
@@ -255,5 +256,25 @@ describe('checkAllDomains', () => {
     const result = await checkAllDomains([CANDIDATES[0]], ['com'])
     expect(result.get('Acmely')?.tldSignals?.com.dns).toBe('enotfound')
     expect(result.get('Acmely')?.tlds.com).toBe('available')
+  })
+
+  it('logs a warn with status when RDAP returns non-200/404', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue([])
+    mockResolve4.mockResolvedValue([])
+    mockFetchByUrl({ 'rdap.org': { status: 503 } })
+
+    await checkAllDomains([CANDIDATES[0]], ['com'])
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hostname: 'acmely.com',
+        status: 503,
+        event: 'rdap_unexpected_status',
+      }),
+      expect.any(String)
+    )
+    warnSpy.mockRestore()
   })
 })
