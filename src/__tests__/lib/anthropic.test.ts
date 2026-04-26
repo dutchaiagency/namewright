@@ -613,34 +613,27 @@ describe('synthesiseReport', () => {
       },
     ]
 
-    mockCreate.mockResolvedValue({
-      content: [
-        {
-          type: 'tool_use',
-          name: 'record_report',
-          input: {
-            summary: 'BREX test.',
-            recommendation: 'BREX.',
-            rejectedCandidates: [],
-            candidates: [
-              {
-                name: 'BREX',
-                style: 'acronym',
-                rationale: 'Acronym candidate.',
-                trademarkRisk: 'moderate', // LLM downgraded
-                trademarkNotes: 'BREX is held by Brex Inc.',
-                domains: {
-                  tlds: { com: 'likely taken', io: 'likely taken' },
-                  alternates: [],
-                },
-              },
-            ],
-            topPicks: [],
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: 'BREX test.',
+        recommendation: 'BREX.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'BREX',
+            style: 'acronym',
+            rationale: 'Acronym candidate.',
+            trademarkRisk: 'moderate', // LLM downgraded
+            trademarkNotes: 'BREX is held by Brex Inc.',
+            domains: {
+              tlds: { com: 'likely taken', io: 'likely taken' },
+              alternates: [],
+            },
           },
-        },
-      ],
-      usage: { input_tokens: 1, output_tokens: 1 },
-    })
+        ],
+        topPicks: [],
+      })
+    )
 
     const report = await synthesiseReport(
       {
@@ -660,6 +653,75 @@ describe('synthesiseReport', () => {
         llm: 'moderate',
         verified: 'high',
         event: 'auto_fix_risk_clamp',
+      }),
+      expect.any(String)
+    )
+    warnSpy.mockRestore()
+  })
+
+  it('overwrites LLM domain status with server-side aggregated value when they differ', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+    const verified = [
+      {
+        name: 'Vettaro',
+        style: 'invented' as const,
+        rationale: 'Coined.',
+        trademark: {
+          candidateName: 'Vettaro',
+          risk: 'low' as const,
+          notes: 'No conflicts.',
+          sources: ['Signa'],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'taken' as const, io: 'available' as const },
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Vettaro',
+            style: 'invented',
+            rationale: 'Coined.',
+            trademarkRisk: 'low',
+            trademarkNotes: 'No conflicts.',
+            domains: {
+              tlds: { com: 'uncertain', io: 'available' },
+              alternates: [],
+            },
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].domains.tlds.com).toBe('taken')
+    expect(report.candidates[0].domains.tlds.io).toBe('available')
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidate: 'Vettaro',
+        tld: 'com',
+        llm: 'uncertain',
+        server: 'taken',
+        event: 'auto_fix_domain_status',
       }),
       expect.any(String)
     )

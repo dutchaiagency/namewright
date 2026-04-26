@@ -1260,6 +1260,28 @@ Produce the final brand name report as JSON.`
         c.trademarkRisk = v.trademark.risk
       }
 
+      // Trust-but-verify (2): overwrite domain status with server-side
+      // aggregated value when the LLM altered it. The synthesise prompt
+      // says "copy verbatim" but provides no programmatic enforcement;
+      // empirically the LLM rewrites these (e.g. server: 'available' ->
+      // LLM: 'uncertain'). Server controls facts.
+      for (const [tld, llmStatus] of Object.entries(c.domains.tlds)) {
+        const serverStatus = v.domains.tlds[tld]
+        if (serverStatus && llmStatus !== serverStatus) {
+          logger.warn(
+            {
+              candidate: c.name,
+              tld,
+              llm: llmStatus,
+              server: serverStatus,
+              event: 'auto_fix_domain_status',
+            },
+            'LLM altered domain status from server-side value — overwriting'
+          )
+          c.domains.tlds[tld] = serverStatus
+        }
+      }
+
       if (v.domains.tldSignals) {
         c.domains.tldSignals = v.domains.tldSignals
       }
