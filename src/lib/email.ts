@@ -212,7 +212,7 @@ function renderCandidateDetailHtml(c: ReportData['candidates'][number], i: numbe
     .map(
       ([tld, status]) => `<tr>
         <td style="padding:4px 12px 4px 0;font-family:'DM Mono',Menlo,monospace;font-size:11px;color:#5c4a36;">.${escapeHtml(tld)}</td>
-        <td style="padding:4px 0;font-family:'DM Mono',Menlo,monospace;font-size:11px;color:${domainColorHex(status)};">${escapeHtml(status)}</td>
+        <td style="padding:4px 0;font-family:'DM Mono',Menlo,monospace;font-size:11px;color:${domainColorHex(status)};">${escapeHtml(domainLabelEmail(status))}</td>
       </tr>`
     )
     .join('')
@@ -277,6 +277,7 @@ function renderSignalMatrixHtml(
 function dnsLabelEmail(s: string | null): { label: string; color: string } {
   if (s === 'taken') return { label: 'active', color: '#a83232' }
   if (s === 'enotfound') return { label: 'no records', color: '#3d6b3d' }
+  if (s === 'parked') return { label: 'marketplace', color: '#8a6a1f' }
   if (s === 'error') return { label: 'error', color: '#9c8a76' }
   return { label: '—', color: '#9c8a76' }
 }
@@ -295,7 +296,13 @@ function domainColorHex(status: string): string {
   if (status === 'available') return '#3d6b3d'
   if (status === 'taken') return '#a83232'
   if (status === 'likely taken') return '#8a6a1f'
+  if (status === 'for_sale') return '#8a6a1f'
   return '#9c8a76'
+}
+
+function domainLabelEmail(status: string): string {
+  if (status === 'for_sale') return 'For sale'
+  return status
 }
 
 function riskColorHex(risk: string): string {
@@ -340,7 +347,7 @@ function renderReportEmailText(report: ReportData): string {
     lines.push(`    Rationale: ${c.rationale}`)
     lines.push(`    Trademark notes: ${c.trademarkNotes}`)
     const domainLine = Object.entries(c.domains.tlds)
-      .map(([tld, status]) => `.${tld}: ${status}`)
+      .map(([tld, status]) => `.${tld}: ${domainLabelEmail(status)}`)
       .join('  |  ')
     if (domainLine) lines.push(`    Domains: ${domainLine}`)
     if (c.domains.tldSignals) {

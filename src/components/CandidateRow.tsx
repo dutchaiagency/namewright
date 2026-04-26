@@ -8,8 +8,14 @@ const formatScoreKey = (key: string) => {
 
 const getSignalColor = (status: string | null) => {
   if (status === 'available' || status === 'enotfound') return 'bg-emerald-500'
+  if (status === 'parked') return 'bg-amber-500'
   if (status === 'taken') return 'bg-red-500'
   return 'bg-gray-300'
+}
+
+const formatDomainStatus = (status: string) => {
+  if (status === 'for_sale') return 'For sale'
+  return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
 export function CandidateRow({
@@ -136,7 +142,7 @@ export function CandidateRow({
                     </div>
                     {/* Tooltip for domain name */}
                     <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#111111] text-white text-[9px] mono px-2 py-1 rounded-sm whitespace-nowrap z-10">
-                      .{tld}: {status.charAt(0).toUpperCase() + status.slice(1)}
+                      .{tld}: {formatDomainStatus(status)}
                     </div>
                   </div>
                 )
@@ -151,14 +157,16 @@ export function CandidateRow({
                     className={`h-full w-full ${
                       status === 'available'
                         ? 'bg-emerald-500'
-                        : status === 'uncertain'
-                          ? 'bg-gray-400'
-                          : 'bg-red-500'
+                        : status === 'for_sale'
+                          ? 'bg-amber-500'
+                          : status === 'uncertain'
+                            ? 'bg-gray-400'
+                            : 'bg-red-500'
                     }`}
                   />
                   {/* Tooltip for domain name */}
                   <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#111111] text-white text-[9px] mono px-2 py-1 rounded-sm whitespace-nowrap z-10">
-                    .{tld}: {status.charAt(0).toUpperCase() + status.slice(1)}
+                    .{tld}: {formatDomainStatus(status)}
                   </div>
                 </div>
               )

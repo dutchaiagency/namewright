@@ -12,7 +12,12 @@ const DOMAIN_COLORS: Record<string, string> = {
   available: '#16a34a',
   taken: '#dc2626',
   'likely taken': '#dc2626',
+  for_sale: '#d97706',
   uncertain: '#9ca3af',
+}
+
+const DOMAIN_LABELS: Record<string, string> = {
+  for_sale: 'For sale',
 }
 
 const s = StyleSheet.create({
@@ -156,7 +161,7 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
                   <View key={tld} style={s.domainItem}>
                     <Text style={s.domainTld}>.{tld}</Text>
                     <Text style={[s.domainStatus, { color: DOMAIN_COLORS[status] ?? '#9ca3af' }]}>
-                      {status}
+                      {DOMAIN_LABELS[status] ?? status}
                     </Text>
                   </View>
                 ))}
