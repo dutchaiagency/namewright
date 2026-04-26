@@ -131,7 +131,7 @@ See `.env.example` for inline comments on each.
 LLM output is untrusted. Every response passes `validateReportData` which:
 
 - Validates field-level shape (style enum, risk enum, domain status enum, TLD normalization)
-- Enforces cross-cutting invariants (topPicks name references a real candidate, unusable candidates have UNUSABLE_PREFIX + bottom-rank + not in topPicks)
+- Enforces cross-cutting invariants (topPicks name references a real candidate, unusable candidates have their _rationale_ prefixed with `UNUSABLE_PREFIX` and are bottom-ranked + not in topPicks)
 - Auto-fixes violations silently with matching `auto_fix_*` warn logs rather than 502ing the user
 - Detects hallucinated mark citations (`validateGroundedMarks`) and style-distribution drift (`validateStyleDistribution`) as telemetry-only warnings
 - Blocks Cyrillic/Greek/emoji homoglyphs in names (`HOMOGLYPH_RE`) — retries once with explicit ASCII instruction before failing
