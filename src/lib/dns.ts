@@ -32,15 +32,32 @@ async function checkDns(hostname: string): Promise<DnsResult> {
   return 'error'
 }
 
+// Per-TLD RDAP endpoint routing. Registry-direct endpoints are dramatically
+// more reliable than the rdap.org proxy, which silently 5xx'd or timed out
+// for every candidate in the 2026-04-26 regression report. Verified against
+// IANA's bootstrap registry on 2026-04-26 — refresh from
+// https://data.iana.org/rdap/dns.json if a TLD owner changes.
+const RDAP_ENDPOINTS: Record<string, string> = {
+  com: 'https://rdap.verisign.com/com/v1/domain/',
+  net: 'https://rdap.verisign.com/net/v1/domain/',
+  io: 'https://rdap.identitydigital.services/rdap/domain/',
+  co: 'https://rdap.nic.co/domain/',
+}
+
+function rdapUrlFor(hostname: string): string {
+  const tld = hostname.split('.').pop()?.toLowerCase() ?? ''
+  const base = RDAP_ENDPOINTS[tld] ?? 'https://rdap.org/domain/'
+  return `${base}${hostname}`
+}
+
 async function checkRdap(hostname: string): Promise<LayerResult> {
+  const url = rdapUrlFor(hostname)
   try {
-    const res = await fetch(`https://rdap.org/domain/${hostname}`, {
-      signal: AbortSignal.timeout(5000),
-    })
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
     if (res.status === 200) return 'taken'
     if (res.status === 404) return 'available'
     logger.warn(
-      { domain: hostname, status: res.status, event: 'rdap_unexpected_status' },
+      { domain: hostname, url, status: res.status, event: 'rdap_unexpected_status' },
       'RDAP returned a non-200/404 status — registry signal lost'
     )
     return null
@@ -48,6 +65,7 @@ async function checkRdap(hostname: string): Promise<LayerResult> {
     logger.warn(
       {
         domain: hostname,
+        url,
         err: err instanceof Error ? err.message : String(err),
         event: 'rdap_fetch_failed',
       },

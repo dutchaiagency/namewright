@@ -104,7 +104,7 @@ describe('checkAllDomains', () => {
 
   it('returns taken when DNS resolves and RDAP confirms registration', async () => {
     mockDnsHasRecords()
-    mockFetchByUrl({ 'rdap.org': { status: 200 } })
+    mockFetchByUrl({ 'rdap.verisign.com': { status: 200 } })
 
     const result = await checkAllDomains(CANDIDATES, DEFAULT_TLDS)
     expect(result.get('Acmely')?.tlds.com).toBe('taken')
@@ -150,7 +150,7 @@ describe('checkAllDomains', () => {
     process.env.WHOISJSON_API_KEY = 'test-key'
     mockDnsEnotfound()
     mockFetchByUrl({
-      'rdap.org': { status: 404 },
+      'rdap.verisign.com': { status: 404 },
       'whoisjson.com': { status: 200, body: { available: true } },
     })
 
@@ -230,7 +230,7 @@ describe('checkAllDomains', () => {
     mockResolveSoa.mockResolvedValue({ nsname: 'ns1.example.com', hostmaster: 'a.b' })
     mockResolveNs.mockResolvedValue([])
     mockResolve4.mockRejectedValue(Object.assign(new Error('ENODATA'), { code: 'ENODATA' }))
-    mockFetchByUrl({ 'rdap.org': { status: 200 } })
+    mockFetchByUrl({ 'rdap.verisign.com': { status: 200 } })
 
     const result = await checkAllDomains([CANDIDATES[0]], ['com'])
     expect(result.get('Acmely')?.tlds.com).toBe('taken')
@@ -265,16 +265,52 @@ describe('checkAllDomains', () => {
     mockResolve4.mockResolvedValue([])
     mockFetchByUrl({ 'rdap.org': { status: 503 } })
 
-    await checkAllDomains([CANDIDATES[0]], ['com'])
+    await checkAllDomains([CANDIDATES[0]], ['xyz'])
 
     expect(warnSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        domain: 'acmely.com',
+        domain: 'acmely.xyz',
         status: 503,
         event: 'rdap_unexpected_status',
       }),
       expect.any(String)
     )
     warnSpy.mockRestore()
+  })
+
+  it('routes RDAP to registry-direct endpoints by TLD', async () => {
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue([])
+    mockResolve4.mockResolvedValue([])
+
+    const seen: string[] = []
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      seen.push(url)
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    })
+
+    await checkAllDomains([CANDIDATES[0]], ['com', 'io', 'co'])
+    expect(
+      seen.some((u) => u.startsWith('https://rdap.verisign.com/com/v1/domain/acmely.com'))
+    ).toBe(true)
+    expect(
+      seen.some((u) => u.startsWith('https://rdap.identitydigital.services/rdap/domain/acmely.io'))
+    ).toBe(true)
+    expect(seen.some((u) => u.startsWith('https://rdap.nic.co/domain/acmely.co'))).toBe(true)
+  })
+
+  it('falls back to rdap.org for TLDs without a registry-direct mapping', async () => {
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue([])
+    mockResolve4.mockResolvedValue([])
+
+    const seen: string[] = []
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      seen.push(url)
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    })
+
+    await checkAllDomains([CANDIDATES[0]], ['xyz'])
+    expect(seen.some((u) => u.startsWith('https://rdap.org/domain/acmely.xyz'))).toBe(true)
   })
 })
