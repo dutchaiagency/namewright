@@ -266,6 +266,102 @@ describe('parseReport', () => {
     const tlds = parseReport(dirty).candidates[0].domains.tlds
     expect(Object.keys(tlds)).toEqual(['com', 'io'])
   })
+
+  it('auto-fixes missing UNUSABLE_PREFIX on a candidate whose every TLD is taken', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: 'ok',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+        {
+          name: 'BREX',
+          style: 'acronym',
+          rationale: 'Acronym pick.',
+          trademarkRisk: 'high',
+          trademarkNotes: 'BREX taken.',
+          domains: { tlds: { com: 'likely taken', io: 'likely taken' }, alternates: [] },
+        },
+      ],
+      topPicks: [{ name: 'Vettaro', reasoning: 'r', nextSteps: 'n' }],
+    }
+
+    const report = parseReport(input)
+    expect(report.candidates[1].name).toBe('BREX')
+    expect(report.candidates[1].rationale).toMatch(
+      /^Domain unavailable — naming inspiration only\. /
+    )
+  })
+
+  it('moves an unusable candidate to the bottom of the candidates list', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'BREX',
+          style: 'acronym',
+          rationale: 'Domain unavailable — naming inspiration only. Acronym pick.',
+          trademarkRisk: 'high',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'likely taken', io: 'likely taken' }, alternates: [] },
+        },
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+      ],
+      topPicks: [{ name: 'Vettaro', reasoning: 'r', nextSteps: 'n' }],
+    }
+
+    const report = parseReport(input)
+    expect(report.candidates.map((c) => c.name)).toEqual(['Vettaro', 'BREX'])
+  })
+
+  it('removes an unusable candidate from topPicks', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+        {
+          name: 'BREX',
+          style: 'acronym',
+          rationale: 'Domain unavailable — naming inspiration only. Acronym.',
+          trademarkRisk: 'high',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'likely taken', io: 'likely taken' }, alternates: [] },
+        },
+      ],
+      topPicks: [
+        { name: 'Vettaro', reasoning: 'r', nextSteps: 'n' },
+        { name: 'BREX', reasoning: 'r', nextSteps: 'n' },
+      ],
+    }
+
+    const report = parseReport(input)
+    expect(report.topPicks.map((p) => p.name)).toEqual(['Vettaro'])
+  })
 })
 
 describe('parseProposals', () => {
