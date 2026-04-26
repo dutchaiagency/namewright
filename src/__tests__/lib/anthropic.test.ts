@@ -831,7 +831,10 @@ jest.mock('@/lib/signa', () => ({
 }))
 jest.mock('@/lib/dns', () => ({
   checkAllDomains: jest.fn(),
-  checkDomain: jest.fn(),
+  checkDomain: jest.fn().mockResolvedValue({
+    status: 'uncertain',
+    signals: { dns: null, rdap: null, registrar: null },
+  }),
 }))
 jest.mock('@/lib/euipo', () => ({
   checkAllEuipoTrademarks: jest.fn(),

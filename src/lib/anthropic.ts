@@ -1239,85 +1239,87 @@ Produce the final brand name report as JSON.`
     // the confidence matrix and the user sees why each status is what it
     // is. LLM controls narrative; server controls facts.
     const verifiedByName = new Map(verified.map((v) => [v.name, v]))
-    for (const c of report.candidates) {
-      const v = verifiedByName.get(c.name)
-      if (!v) continue
+    await Promise.all(
+      report.candidates.map(async (c) => {
+        const v = verifiedByName.get(c.name)
+        if (!v) return
 
-      // Trust-but-verify (1): clamp trademarkRisk to the verified floor.
-      // The LLM is instructed to escalate to 'high' on exact matches but is
-      // not forbidden from downgrading — empirically it does, e.g. rating
-      // BREX as 'moderate' despite three live exact-match Brex Inc. regs.
-      if (RISK_RANK[c.trademarkRisk] < RISK_RANK[v.trademark.risk]) {
-        logger.warn(
-          {
-            candidate: c.name,
-            llm: c.trademarkRisk,
-            verified: v.trademark.risk,
-            event: 'auto_fix_risk_clamp',
-          },
-          'LLM downgraded trademark risk below verified — clamping to verified floor'
-        )
-        c.trademarkRisk = v.trademark.risk
-      }
-
-      // Trust-but-verify (2): overwrite domain status with server-side
-      // aggregated value when the LLM altered it. The synthesise prompt
-      // says "copy verbatim" but provides no programmatic enforcement;
-      // empirically the LLM rewrites these (e.g. server: 'available' ->
-      // LLM: 'uncertain'). Server controls facts.
-      for (const [tld, llmStatus] of Object.entries(c.domains.tlds)) {
-        const serverStatus = v.domains.tlds[tld]
-        if (serverStatus && llmStatus !== serverStatus) {
+        // Trust-but-verify (1): clamp trademarkRisk to the verified floor.
+        // The LLM is instructed to escalate to 'high' on exact matches but is
+        // not forbidden from downgrading — empirically it does, e.g. rating
+        // BREX as 'moderate' despite three live exact-match Brex Inc. regs.
+        if (RISK_RANK[c.trademarkRisk] < RISK_RANK[v.trademark.risk]) {
           logger.warn(
             {
               candidate: c.name,
-              tld,
-              llm: llmStatus,
-              server: serverStatus,
-              event: 'auto_fix_domain_status',
+              llm: c.trademarkRisk,
+              verified: v.trademark.risk,
+              event: 'auto_fix_risk_clamp',
             },
-            'LLM altered domain status from server-side value — overwriting'
+            'LLM downgraded trademark risk below verified — clamping to verified floor'
           )
-          c.domains.tlds[tld] = serverStatus
+          c.trademarkRisk = v.trademark.risk
         }
-      }
 
-      if (v.domains.tldSignals) {
-        c.domains.tldSignals = v.domains.tldSignals
-      }
+        // Trust-but-verify (2): overwrite domain status with server-side
+        // aggregated value when the LLM altered it. The synthesise prompt
+        // says "copy verbatim" but provides no programmatic enforcement;
+        // empirically the LLM rewrites these (e.g. server: 'available' ->
+        // LLM: 'uncertain'). Server controls facts.
+        for (const [tld, llmStatus] of Object.entries(c.domains.tlds)) {
+          const serverStatus = v.domains.tlds[tld]
+          if (serverStatus && llmStatus !== serverStatus) {
+            logger.warn(
+              {
+                candidate: c.name,
+                tld,
+                llm: llmStatus,
+                server: serverStatus,
+                event: 'auto_fix_domain_status',
+              },
+              'LLM altered domain status from server-side value — overwriting'
+            )
+            c.domains.tlds[tld] = serverStatus
+          }
+        }
 
-      // Verify alternates. The synthesise prompt asks the LLM to invent
-      // creative fallback strings (getName.com, tryName.io) when a TLD is
-      // taken. These are LLM strings, NOT verified domains. Run them through
-      // the live availability pipeline and drop any that came back as
-      // confidently taken — the customer should never see an unverified
-      // "fallback" that is itself unavailable.
-      if (c.domains.alternates.length > 0) {
-        const altResults = await Promise.all(
-          c.domains.alternates.map(async (alt) => {
-            try {
-              const result = await checkDomain(alt)
-              return { alt, status: result.status }
-            } catch {
-              return { alt, status: 'uncertain' as const }
-            }
-          })
-        )
-        const filtered = altResults
-          .filter((r) => r.status !== 'taken' && r.status !== 'likely taken')
-          .map((r) => r.alt)
-        const dropped = altResults
-          .filter((r) => r.status === 'taken' || r.status === 'likely taken')
-          .map((r) => r.alt)
-        if (dropped.length > 0) {
-          logger.warn(
-            { candidate: c.name, dropped, kept: filtered, event: 'alternates_filtered' },
-            'dropped LLM-suggested alternates that came back as taken'
+        if (v.domains.tldSignals) {
+          c.domains.tldSignals = v.domains.tldSignals
+        }
+
+        // Verify alternates. The synthesise prompt asks the LLM to invent
+        // creative fallback strings (getName.com, tryName.io) when a TLD is
+        // taken. These are LLM strings, NOT verified domains. Run them through
+        // the live availability pipeline and drop any that came back as
+        // confidently taken — the customer should never see an unverified
+        // "fallback" that is itself unavailable.
+        if (c.domains.alternates.length > 0) {
+          const altResults = await Promise.all(
+            c.domains.alternates.map(async (alt) => {
+              try {
+                const result = await checkDomain(alt)
+                return { alt, status: result.status }
+              } catch {
+                return { alt, status: 'uncertain' as const }
+              }
+            })
           )
+          const filtered = altResults
+            .filter((r) => r.status !== 'taken' && r.status !== 'likely taken')
+            .map((r) => r.alt)
+          const dropped = altResults
+            .filter((r) => r.status === 'taken' || r.status === 'likely taken')
+            .map((r) => r.alt)
+          if (dropped.length > 0) {
+            logger.warn(
+              { candidate: c.name, dropped, kept: filtered, event: 'alternates_filtered' },
+              'dropped LLM-suggested alternates that came back as taken'
+            )
+          }
+          c.domains.alternates = filtered
         }
-        c.domains.alternates = filtered
-      }
-    }
+      })
+    )
     // Grounding check — log warn for any cited mark in trademarkNotes that
     // doesn't appear in the verified input conflicts. Telemetry-only for now;
     // upgrade to strip/retry once we have prod hallucination-rate data.
