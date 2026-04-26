@@ -269,7 +269,7 @@ describe('checkAllDomains', () => {
 
     expect(warnSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        hostname: 'acmely.com',
+        domain: 'acmely.com',
         status: 503,
         event: 'rdap_unexpected_status',
       }),

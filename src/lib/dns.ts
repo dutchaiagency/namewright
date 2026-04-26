@@ -40,14 +40,14 @@ async function checkRdap(hostname: string): Promise<LayerResult> {
     if (res.status === 200) return 'taken'
     if (res.status === 404) return 'available'
     logger.warn(
-      { hostname, status: res.status, event: 'rdap_unexpected_status' },
+      { domain: hostname, status: res.status, event: 'rdap_unexpected_status' },
       'RDAP returned a non-200/404 status — registry signal lost'
     )
     return null
   } catch (err) {
     logger.warn(
       {
-        hostname,
+        domain: hostname,
         err: err instanceof Error ? err.message : String(err),
         event: 'rdap_fetch_failed',
       },
