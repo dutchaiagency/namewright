@@ -9,7 +9,7 @@ import {
 } from './signa'
 import { type TrademarkRisk, RISK_RANK } from './types'
 import { checkAllEuipoTrademarks, shouldQueryEuipo } from './euipo'
-import { checkAllDomains } from './dns'
+import { checkAllDomains, checkDomain } from './dns'
 import { isFlagEnabled } from './flags'
 import { logAnthropicUsage, logProviderUsage } from './cost'
 import logger from './logger'
@@ -1284,6 +1284,38 @@ Produce the final brand name report as JSON.`
 
       if (v.domains.tldSignals) {
         c.domains.tldSignals = v.domains.tldSignals
+      }
+
+      // Verify alternates. The synthesise prompt asks the LLM to invent
+      // creative fallback strings (getName.com, tryName.io) when a TLD is
+      // taken. These are LLM strings, NOT verified domains. Run them through
+      // the live availability pipeline and drop any that came back as
+      // confidently taken — the customer should never see an unverified
+      // "fallback" that is itself unavailable.
+      if (c.domains.alternates.length > 0) {
+        const altResults = await Promise.all(
+          c.domains.alternates.map(async (alt) => {
+            try {
+              const result = await checkDomain(alt)
+              return { alt, status: result.status }
+            } catch {
+              return { alt, status: 'uncertain' as const }
+            }
+          })
+        )
+        const filtered = altResults
+          .filter((r) => r.status !== 'taken' && r.status !== 'likely taken')
+          .map((r) => r.alt)
+        const dropped = altResults
+          .filter((r) => r.status === 'taken' || r.status === 'likely taken')
+          .map((r) => r.alt)
+        if (dropped.length > 0) {
+          logger.warn(
+            { candidate: c.name, dropped, kept: filtered, event: 'alternates_filtered' },
+            'dropped LLM-suggested alternates that came back as taken'
+          )
+        }
+        c.domains.alternates = filtered
       }
     }
     // Grounding check — log warn for any cited mark in trademarkNotes that

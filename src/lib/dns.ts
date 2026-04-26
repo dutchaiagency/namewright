@@ -132,7 +132,7 @@ interface DomainCheck {
   signals: DomainSignals
 }
 
-async function checkDomain(hostname: string): Promise<DomainCheck> {
+export async function checkDomain(hostname: string): Promise<DomainCheck> {
   const [dnsResult, rdapResult, wjResult] = await Promise.allSettled([
     checkDns(hostname),
     checkRdap(hostname),

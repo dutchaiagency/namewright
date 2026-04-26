@@ -752,6 +752,77 @@ describe('synthesiseReport', () => {
     )
     warnSpy.mockRestore()
   })
+
+  it('drops alternates that come back as taken or likely taken', async () => {
+    // Spy on dns.checkDomain so we control alternate-availability outcomes.
+    const dnsModule = await import('@/lib/dns')
+    const spy = jest
+      .spyOn(dnsModule, 'checkDomain')
+      .mockImplementation(async (hostname: string) => {
+        if (hostname === 'getmarkfront.com') {
+          return { status: 'taken', signals: { dns: 'taken', rdap: 'taken', registrar: null } }
+        }
+        if (hostname === 'trymarkfront.io') {
+          return {
+            status: 'available',
+            signals: { dns: 'enotfound', rdap: 'available', registrar: null },
+          }
+        }
+        return { status: 'uncertain', signals: { dns: 'enotfound', rdap: null, registrar: null } }
+      })
+
+    const verified = [
+      {
+        name: 'Markfront',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Markfront',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'taken' as const, io: 'available' as const }, alternates: [] },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Markfront',
+            style: 'compound',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: {
+              tlds: { com: 'taken', io: 'available' },
+              alternates: ['getmarkfront.com', 'trymarkfront.io', 'markfront.io'],
+            },
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].domains.alternates).toEqual(['trymarkfront.io', 'markfront.io'])
+    spy.mockRestore()
+  })
 })
 
 jest.mock('@/lib/signa', () => ({
@@ -760,6 +831,7 @@ jest.mock('@/lib/signa', () => ({
 }))
 jest.mock('@/lib/dns', () => ({
   checkAllDomains: jest.fn(),
+  checkDomain: jest.fn(),
 }))
 jest.mock('@/lib/euipo', () => ({
   checkAllEuipoTrademarks: jest.fn(),
