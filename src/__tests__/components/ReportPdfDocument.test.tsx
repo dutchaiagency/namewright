@@ -119,4 +119,22 @@ describe('ReportPdfDocument', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.queryByText(/^ALTERNATES$/i)).not.toBeInTheDocument()
   })
+
+  it('renders the rejected candidates section when present', () => {
+    const report = makeReport({
+      rejectedCandidates: [
+        { name: 'VolkBrand', reason: 'Too descriptive of category.' },
+        { name: 'BestNames', reason: 'Laudatory; not registerable.' },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getByText(/^FILTERED|REJECTED/i)).toBeInTheDocument()
+    expect(screen.getByText(/VolkBrand/)).toBeInTheDocument()
+    expect(screen.getByText(/Too descriptive of category/i)).toBeInTheDocument()
+  })
+
+  it('omits the rejected section when list is empty', () => {
+    render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+    expect(screen.queryByText(/^FILTERED|REJECTED/i)).not.toBeInTheDocument()
+  })
 })

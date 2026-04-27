@@ -171,6 +171,22 @@ const s = StyleSheet.create({
     marginBottom: 2,
   },
   alternatesText: { fontSize: 8, color: '#6b7280', lineHeight: 1.5 },
+  rejectedRow: {
+    flexDirection: 'row',
+    marginBottom: 5,
+  },
+  rejectedName: {
+    fontSize: 9,
+    fontFamily: 'Helvetica-Bold',
+    color: '#9ca3af',
+    width: 120,
+  },
+  rejectedReason: {
+    fontSize: 8,
+    color: '#9ca3af',
+    flex: 1,
+    lineHeight: 1.4,
+  },
 })
 
 function formatScoreKey(key: string): string {
@@ -295,6 +311,19 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
             <View style={s.divider} />
             {considered.map((c, i) => (
               <CandidatePdfRow key={c.name} c={c} rank={usable.length + i + 1} />
+            ))}
+          </View>
+        )}
+
+        {report.rejectedCandidates && report.rejectedCandidates.length > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionLabel}>FILTERED — {report.rejectedCandidates.length}</Text>
+            <View style={s.divider} />
+            {report.rejectedCandidates.map((r, i) => (
+              <View key={`${r.name}-${i}`} style={s.rejectedRow} wrap={false}>
+                <Text style={s.rejectedName}>{r.name}</Text>
+                <Text style={s.rejectedReason}>{r.reason}</Text>
+              </View>
             ))}
           </View>
         )}
