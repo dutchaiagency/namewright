@@ -1233,6 +1233,12 @@ Produce the final brand name report as JSON.`
                           enum: ['safe', 'bold', 'best'],
                           nullable: true,
                         },
+                        usability: {
+                          type: 'string',
+                          enum: ['usable', 'considered'],
+                          description:
+                            "'usable' if at least one TLD is 'available' or 'for_sale'. Set strictly from the verified TLD statuses you receive in the input. Server overwrites whatever you emit, but populate this field correctly.",
+                        },
                       },
                       required: [
                         'name',
@@ -1243,6 +1249,7 @@ Produce the final brand name report as JSON.`
                         'domains',
                         'scores',
                         'mechanism',
+                        'usability',
                       ],
                     },
                   },
@@ -1261,6 +1268,12 @@ Produce the final brand name report as JSON.`
                   recommendation: {
                     type: 'string',
                     description: '1-2 sentences on the top 1-2 to pursue first',
+                  },
+                  tightNamespaceNote: {
+                    type: 'string',
+                    nullable: true,
+                    description:
+                      'OPTIONAL: leave null. The server overwrites this based on the actual usable count.',
                   },
                   rejectedCandidates: {
                     type: 'array',
