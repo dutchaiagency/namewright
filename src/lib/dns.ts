@@ -74,8 +74,9 @@ function rdapUrlFor(hostname: string): string {
   return `${base}${hostname}`
 }
 
-async function checkRdap(hostname: string): Promise<LayerResult> {
-  const url = rdapUrlFor(hostname)
+const RDAP_FALLBACK_BASE = 'https://rdap.org/domain/'
+
+async function tryRdap(url: string, hostname: string): Promise<LayerResult> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
     if (res.status === 200) return 'taken'
@@ -97,6 +98,19 @@ async function checkRdap(hostname: string): Promise<LayerResult> {
     )
     return null
   }
+}
+
+// Probes RDAP, falling back from the registry-direct endpoint to rdap.org
+// when the primary returns a non-definitive result (network error or
+// non-200/404 status). The 2026-04-27 smoke showed rdap.nic.co consistently
+// 'fetch failed' — without this fallback, .co traffic loses its registry
+// signal entirely. Avoids re-trying when the primary IS already rdap.org.
+async function checkRdap(hostname: string): Promise<LayerResult> {
+  const primaryUrl = rdapUrlFor(hostname)
+  const primary = await tryRdap(primaryUrl, hostname)
+  if (primary !== null) return primary
+  if (primaryUrl.startsWith(RDAP_FALLBACK_BASE)) return null
+  return tryRdap(`${RDAP_FALLBACK_BASE}${hostname}`, hostname)
 }
 
 async function checkWhoisJson(hostname: string): Promise<LayerResult> {

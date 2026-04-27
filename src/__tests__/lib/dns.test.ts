@@ -314,6 +314,66 @@ describe('checkAllDomains', () => {
     expect(seen.some((u) => u.startsWith('https://rdap.org/domain/acmely.xyz'))).toBe(true)
   })
 
+  it('falls back to rdap.org when the registry-direct endpoint fails', async () => {
+    // Real-world: 2026-04-27 smoke showed every .co lookup against rdap.nic.co
+    // returned 'fetch failed' — the registry-direct endpoint is itself unreliable.
+    // Before this fallback, .co traffic degraded to DNS-only.
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue([])
+    mockResolve4.mockResolvedValue([])
+
+    const seen: string[] = []
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      seen.push(url)
+      // Primary registry-direct (rdap.nic.co) fails with 503
+      if (url.includes('rdap.nic.co')) {
+        return Promise.resolve({ ok: false, status: 503, json: async () => ({}) })
+      }
+      // Fallback (rdap.org) succeeds
+      if (url.includes('rdap.org')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+      }
+      return Promise.resolve({ ok: false, status: 500, json: async () => ({}) })
+    })
+
+    const result = await checkAllDomains([CANDIDATES[0]], ['co'])
+
+    // Both endpoints should have been hit
+    expect(seen.some((u) => u.startsWith('https://rdap.nic.co/domain/acmely.co'))).toBe(true)
+    expect(seen.some((u) => u.startsWith('https://rdap.org/domain/acmely.co'))).toBe(true)
+    // Final RDAP signal is the fallback's 200 → taken
+    expect(result.get('Acmely')?.tldSignals?.co.rdap).toBe('taken')
+    // Primary failure is still observable via warn
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domain: 'acmely.co',
+        url: expect.stringContaining('rdap.nic.co'),
+        status: 503,
+        event: 'rdap_unexpected_status',
+      }),
+      expect.any(String)
+    )
+    warnSpy.mockRestore()
+  })
+
+  it('does not double-fall-back when the primary endpoint IS rdap.org', async () => {
+    // For TLDs without a registry-direct mapping (e.g. .xyz), the primary IS
+    // rdap.org. If it fails, we shouldn't retry the same URL.
+    mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
+    mockResolveNs.mockResolvedValue([])
+    mockResolve4.mockResolvedValue([])
+
+    let rdapOrgHits = 0
+    global.fetch = jest.fn().mockImplementation((url: string) => {
+      if (url.includes('rdap.org')) rdapOrgHits++
+      return Promise.resolve({ ok: false, status: 503, json: async () => ({}) })
+    })
+
+    await checkAllDomains([CANDIDATES[0]], ['xyz'])
+    expect(rdapOrgHits).toBe(1)
+  })
+
   it('returns for_sale when NS records match a marketplace pattern', async () => {
     // Real-world signature: markfront.com NS = ns1.afternic.com / ns2.afternic.com
     mockResolveSoa.mockResolvedValue({ nsname: 'ns1', hostmaster: 'a.b' })
