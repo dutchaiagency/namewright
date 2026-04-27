@@ -1093,6 +1093,7 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
   - MUST have their rationale prefixed with exactly: "Domain unavailable — naming inspiration only. " followed by the normal 2-3 sentence rationale.
   - MUST NEVER appear in topPicks, regardless of trademark safety or strategic fit.
 - 'uncertain' is NOT a positive signal — it means the system couldn't verify the TLD's status, NOT that the domain is likely free. Never recommend a candidate primarily because its TLDs are uncertain. Prefer candidates where at least one TLD is confidently 'available' or 'for_sale'. If every usable candidate has only uncertain TLDs, say so plainly in the recommendation rather than framing the uncertainty as opportunity.
+- The 'recommendation' field is strategic context the top picks alone don't convey — namespace pressure (is this a crowded category?), filing-order tradeoffs (which jurisdiction first?), when to revisit (e.g. 'come back in 6 months once revenue justifies a Madrid Protocol filing'). Do NOT restate the top picks; the customer just read those. 1-2 sentences max.
 - Rank the full candidates array from most to least viable. Viability is determined by this priority order: (1) usability — unusable candidates always rank last; (2) trademark risk — low beats moderate beats uncertain beats high; (3) domain availability — more confirmed-available TLDs beats more uncertain TLDs beats more taken TLDs (never treat "uncertain" as a positive signal, it means we couldn't confirm); (4) strategic fit with the brand personality.
 - Write actionable nextSteps for each topPick. Scope is limited to trademark and domain actions only — e.g. "File USPTO application in Nice Class 42", "Register acmely.io immediately", "Commission a clearance search before filing". Do not include marketing, product, or business advice.
 
@@ -1302,7 +1303,8 @@ Produce the final brand name report as JSON.`
                   },
                   recommendation: {
                     type: 'string',
-                    description: '1-2 sentences on the top 1-2 to pursue first',
+                    description:
+                      "1-2 sentences of strategic context the top picks alone don't convey (namespace pressure, filing-order tradeoffs, when to revisit). Do NOT restate the top picks.",
                   },
                   tightNamespaceNote: {
                     type: 'string',

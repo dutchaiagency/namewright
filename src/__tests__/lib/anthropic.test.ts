@@ -683,6 +683,32 @@ describe('synthesiseReport', () => {
     expect(systemPrompt).toMatch(/couldn't verify/i)
   })
 
+  it('SYNTHESISE_REPORT_PROMPT instructs recommendation to be strategic, not a topPicks restatement', async () => {
+    mockCreate = jest.fn().mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [],
+        topPicks: [],
+      })
+    )
+    await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Global',
+        nameType: 'company',
+        tlds: ['com'],
+      },
+      []
+    ).catch(() => {})
+
+    const systemPrompt = mockCreate.mock.calls[0][0].system as string
+    expect(systemPrompt).toMatch(/strategic context/i)
+    expect(systemPrompt).toMatch(/do not restate|don't restate/i)
+  })
+
   it('throws when model does not call the expected tool', async () => {
     mockCreate.mockResolvedValue({ content: [], usage: { input_tokens: 100, output_tokens: 50 } })
 
