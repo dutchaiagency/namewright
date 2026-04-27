@@ -476,12 +476,36 @@ export function validateStyleDistribution(
   }
 }
 
+// Replacement for trademarkNotes when every sentence cited an ungrounded
+// mark and got stripped. Conservative phrasing that doesn't claim
+// 'definitely safe' — just states what the search returned.
+const TRADEMARK_NOTES_FALLBACK = 'Trademark search returned no live conflicts in queried offices.'
+
+// Splits text into sentences on terminal punctuation followed by whitespace,
+// keeping the punctuation attached to the preceding sentence. Lookbehind
+// matches `.`, `!`, or `?` followed by a whitespace boundary.
+function splitSentences(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+/)
+}
+
+function stripUngroundedSentences(notes: string, ungrounded: Set<string>): string {
+  if (ungrounded.size === 0) return notes
+  const sentences = splitSentences(notes)
+  const kept = sentences.filter((sentence) => {
+    const upperSentence = sentence.toUpperCase()
+    return ![...ungrounded].some((mark) => upperSentence.includes(mark.toUpperCase()))
+  })
+  if (kept.length === 0) return TRADEMARK_NOTES_FALLBACK
+  return kept.join(' ').trim()
+}
+
 // Verifies that every mark cited in a candidate's trademarkNotes substring-
-// matches an actual mark from the input conflicts array. Hallucinated
-// citations (LLM invents "QUORUM ANALYTICS" when no such mark was in the
-// input) get a warn log for telemetry. We don't strip or throw yet — this
-// is a soft-detection phase to measure hallucination rate in prod before
-// escalating enforcement.
+// matches an actual mark from the input conflicts array. When citations are
+// ungrounded (LLM invents "WO1788611" when no such mark was in the input),
+// the entire sentence containing the citation is stripped from
+// trademarkNotes; if every sentence is stripped, the field is replaced with
+// TRADEMARK_NOTES_FALLBACK. Telemetry preserved via ungrounded_citation
+// (per-mark) + auto_fix_strip_ungrounded (per-candidate) warn events.
 export function validateGroundedMarks(
   report: ReportData,
   verified: Array<{
@@ -506,9 +530,11 @@ export function validateGroundedMarks(
   for (const c of report.candidates) {
     const ground = groundTruthByName.get(c.name) ?? [c.name.toUpperCase()]
     const cited = extractCitedMarks(c.trademarkNotes)
+    const ungrounded = new Set<string>()
     for (const mark of cited) {
       const grounded = ground.some((g) => g.includes(mark) || mark.includes(g))
       if (!grounded) {
+        ungrounded.add(mark)
         logger.warn(
           {
             candidate: c.name,
@@ -519,6 +545,20 @@ export function validateGroundedMarks(
           'trademarkNotes cites text not found in input conflicts, owner names, or candidate name — possible hallucination'
         )
       }
+    }
+    if (ungrounded.size > 0) {
+      const before = c.trademarkNotes
+      c.trademarkNotes = stripUngroundedSentences(c.trademarkNotes, ungrounded)
+      logger.warn(
+        {
+          candidate: c.name,
+          ungroundedCount: ungrounded.size,
+          beforeLength: before.length,
+          afterLength: c.trademarkNotes.length,
+          event: 'auto_fix_strip_ungrounded',
+        },
+        'stripped sentences citing ungrounded marks from trademarkNotes'
+      )
     }
   }
 }

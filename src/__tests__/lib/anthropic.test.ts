@@ -1331,6 +1331,41 @@ describe('validateGroundedMarks', () => {
     const ungroundedCalls = warnSpy.mock.calls.filter((c) => c[0]?.event === 'ungrounded_citation')
     expect(ungroundedCalls).toHaveLength(0)
   })
+
+  it('strips a sentence containing an ungrounded mark citation', () => {
+    const report = makeReport(
+      'No live conflicts found in queried offices. Also potential issue with HALLUCINATEDMARK in WIPO Madrid.'
+    )
+    const verified = makeVerified([])
+
+    validateGroundedMarks(report, verified)
+
+    expect(report.candidates[0].trademarkNotes).toBe('No live conflicts found in queried offices.')
+  })
+
+  it('replaces fully-stripped trademarkNotes with a fallback string', () => {
+    const report = makeReport(
+      'Conflict with HALLUCONE blocks filing. Nearby HALLUCTWO also flagged.'
+    )
+    const verified = makeVerified([])
+
+    validateGroundedMarks(report, verified)
+
+    expect(report.candidates[0].trademarkNotes).toBe(
+      'Trademark search returned no live conflicts in queried offices.'
+    )
+  })
+
+  it('leaves grounded sentences untouched', () => {
+    const report = makeReport('Active conflicts: BREX, USPTO. No other live marks.')
+    const verified = makeVerified(['BREX'])
+
+    validateGroundedMarks(report, verified)
+
+    expect(report.candidates[0].trademarkNotes).toBe(
+      'Active conflicts: BREX, USPTO. No other live marks.'
+    )
+  })
 })
 
 describe('validateStyleDistribution', () => {
