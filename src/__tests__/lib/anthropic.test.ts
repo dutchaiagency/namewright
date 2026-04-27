@@ -823,6 +823,162 @@ describe('synthesiseReport', () => {
     expect(report.candidates[0].domains.alternates).toEqual(['trymarkfront.io', 'markfront.io'])
     spy.mockRestore()
   })
+
+  it('reapplies unusable invariants after server overwrites domains to for_sale', async () => {
+    // The LLM mis-labels markfront's TLDs as 'taken' / 'taken'. The verified
+    // server-side has detected marketplace NS for both, so it overwrites to
+    // 'for_sale'. The unusable check should NOT mark this as unusable —
+    // for_sale is acquirable and the user should see the candidate normally.
+    const verified = [
+      {
+        name: 'Markfront',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Markfront',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'for_sale' as const, io: 'for_sale' as const }, // server: both for sale
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Markfront',
+            style: 'compound',
+            rationale: 'Useful candidate.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: {
+              tlds: { com: 'taken', io: 'taken' }, // LLM (wrongly) said both taken
+              alternates: [],
+            },
+          },
+        ],
+        topPicks: [{ name: 'Markfront', reasoning: 'r', nextSteps: 'n' }],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    // The candidate's domain status should be the server-side for_sale...
+    expect(report.candidates[0].domains.tlds.com).toBe('for_sale')
+    expect(report.candidates[0].domains.tlds.io).toBe('for_sale')
+    // ...AND the unusable-candidate auto-fix should NOT have prepended the prefix,
+    // because for_sale is acquirable, not "every TLD taken".
+    expect(report.candidates[0].rationale).not.toMatch(/^Domain unavailable/)
+    // ...AND topPicks should retain Markfront.
+    expect(report.topPicks.map((p) => p.name)).toContain('Markfront')
+  })
+
+  it('reapplies unusable invariants after server overwrites domains to taken', async () => {
+    // Inverse case: LLM said 'available' but server caught the registration.
+    // After the overwrite, every TLD is taken — should now be marked unusable.
+    const verified = [
+      {
+        name: 'Sleepyfox',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Sleepyfox',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'taken' as const, io: 'taken' as const }, // server caught registration
+          alternates: [],
+        },
+      },
+      {
+        name: 'Backup', // a usable candidate so topPicks isn't empty
+        style: 'invented' as const,
+        rationale: 'B.',
+        trademark: {
+          candidateName: 'Backup',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'available' as const, io: 'available' as const },
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Sleepyfox',
+            style: 'compound',
+            rationale: 'Useful candidate.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'available', io: 'available' }, alternates: [] }, // LLM was optimistic
+          },
+          {
+            name: 'Backup',
+            style: 'invented',
+            rationale: 'B.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+          },
+        ],
+        topPicks: [
+          { name: 'Sleepyfox', reasoning: 'r', nextSteps: 'n' },
+          { name: 'Backup', reasoning: 'r', nextSteps: 'n' },
+        ],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    // Sleepyfox's TLDs got overwritten to taken...
+    const sleepy = report.candidates.find((c) => c.name === 'Sleepyfox')!
+    expect(sleepy.domains.tlds.com).toBe('taken')
+    expect(sleepy.domains.tlds.io).toBe('taken')
+    // ...AND the unusable-candidate auto-fix should have prepended the prefix.
+    expect(sleepy.rationale).toMatch(/^Domain unavailable — naming inspiration only\. /)
+    // ...AND topPicks should NOT contain Sleepyfox now.
+    expect(report.topPicks.map((p) => p.name)).not.toContain('Sleepyfox')
+  })
 })
 
 jest.mock('@/lib/signa', () => ({

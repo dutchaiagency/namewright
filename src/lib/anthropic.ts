@@ -596,7 +596,10 @@ function validateReportInvariants(d: {
   }
 }
 
-export function validateReportData(data: unknown): ReportData {
+export function validateReportData(
+  data: unknown,
+  opts: { skipInvariants?: boolean } = {}
+): ReportData {
   if (!data || typeof data !== 'object') throw new Error('Report is not an object')
   const d = data as Record<string, unknown>
 
@@ -693,23 +696,32 @@ export function validateReportData(data: unknown): ReportData {
 
   // Cross-cutting invariants (ranking, prefix, topPicks integrity) — must
   // run after the per-candidate loop has narrowed types and normalized TLDs.
-  validateReportInvariants(
-    d as unknown as {
-      candidates: Array<{
-        name: string
-        rationale: string
-        domains: { tlds: Record<string, string> }
-      }>
-      topPicks: Array<{ name: string; reasoning: string; nextSteps: string }>
-    }
-  )
+  // synthesiseReport opts out via skipInvariants because it overwrites
+  // domain statuses with server-side values AFTER parseReport returns;
+  // running the unusable-detection here would see stale LLM statuses, then
+  // can't be safely undone if a 'taken' candidate gets corrected to
+  // 'for_sale' (prefix sticks, topPicks data already destroyed). That path
+  // calls validateReportInvariants itself once the trust-but-verify loop
+  // has settled the final domain statuses.
+  if (!opts.skipInvariants) {
+    validateReportInvariants(
+      d as unknown as {
+        candidates: Array<{
+          name: string
+          rationale: string
+          domains: { tlds: Record<string, string> }
+        }>
+        topPicks: Array<{ name: string; reasoning: string; nextSteps: string }>
+      }
+    )
+  }
 
   // All fields validated above — cast is safe
   return d as unknown as ReportData
 }
 
-export function parseReport(parsed: unknown): ReportData {
-  return validateReportData(parsed)
+export function parseReport(parsed: unknown, opts: { skipInvariants?: boolean } = {}): ReportData {
+  return validateReportData(parsed, opts)
 }
 
 export function parseProposals(parsed: unknown): CandidateProposal[] {
@@ -1232,7 +1244,13 @@ Produce the final brand name report as JSON.`
       model: SONNET_MODEL,
       usage: response.usage,
     })
-    const report = parseReport(toolCall.input)
+    // skipInvariants=true: defer cross-cutting invariant checks until after
+    // the trust-but-verify loop overwrites domain statuses with server-side
+    // values. Otherwise we'd auto-fix unusable-prefix/ranking/topPicks based
+    // on the LLM's pre-overwrite statuses, then the loop would mutate
+    // domains.tlds[*] underneath us — leaving e.g. for_sale candidates
+    // wrongly tagged "Domain unavailable" and dropped from topPicks.
+    const report = parseReport(toolCall.input, { skipInvariants: true })
 
     // NEW Phase 2: Pass through rejected candidates from the generation phase.
     if (opts.rejectedCandidates) {
@@ -1327,6 +1345,13 @@ Produce the final brand name report as JSON.`
         }
       })
     )
+    // Cross-cutting invariants run here, AFTER the trust-but-verify loop
+    // has settled the final domain statuses. parseReport was invoked with
+    // skipInvariants=true so we own this single pass — that way unusable
+    // detection (every-TLD-taken), the prefix prepend, ranking partition,
+    // and topPicks filter all see the server-authoritative values, not
+    // the LLM's pre-overwrite ones.
+    validateReportInvariants(report)
     // Grounding check — log warn for any cited mark in trademarkNotes that
     // doesn't appear in the verified input conflicts. Telemetry-only for now;
     // upgrade to strip/retry once we have prod hallucination-rate data.

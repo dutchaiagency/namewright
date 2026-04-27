@@ -172,7 +172,7 @@ export async function checkDomain(hostname: string): Promise<DomainCheck> {
   const dd = wjResult.status === 'fulfilled' ? wjResult.value : null
 
   const status = aggregateDomainStatus(dns, rdap, dd)
-  logger.debug({ hostname, dns, rdap, dd, status }, 'domain check')
+  logger.debug({ domain: hostname, dns, rdap, dd, status }, 'domain check')
   return { status, signals: { dns, rdap, registrar: dd } }
 }
 
