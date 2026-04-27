@@ -9,7 +9,7 @@ import {
 } from './signa'
 import { type TrademarkRisk, RISK_RANK } from './types'
 import { checkAllEuipoTrademarks, shouldQueryEuipo } from './euipo'
-import { checkAllDomains } from './dns'
+import { checkAllDomains, checkDomain } from './dns'
 import { isFlagEnabled } from './flags'
 import { logAnthropicUsage, logProviderUsage } from './cost'
 import logger from './logger'
@@ -59,7 +59,7 @@ async function callWithRateLimitRetry<T>(
 
 const VALID_STYLES = new Set(['descriptive', 'invented', 'metaphorical', 'acronym', 'compound'])
 const VALID_RISKS = new Set(['low', 'moderate', 'high', 'uncertain'])
-const VALID_DOMAIN_STATUS = new Set(['available', 'taken', 'likely taken', 'uncertain'])
+const VALID_DOMAIN_STATUS = new Set(['available', 'taken', 'likely taken', 'for_sale', 'uncertain'])
 
 // Nice Class 42: computer software and SaaS services. Used as a fallback when
 // inference fails — most of our traffic is software but the inference step
@@ -596,7 +596,10 @@ function validateReportInvariants(d: {
   }
 }
 
-export function validateReportData(data: unknown): ReportData {
+export function validateReportData(
+  data: unknown,
+  opts: { skipInvariants?: boolean } = {}
+): ReportData {
   if (!data || typeof data !== 'object') throw new Error('Report is not an object')
   const d = data as Record<string, unknown>
 
@@ -693,23 +696,32 @@ export function validateReportData(data: unknown): ReportData {
 
   // Cross-cutting invariants (ranking, prefix, topPicks integrity) — must
   // run after the per-candidate loop has narrowed types and normalized TLDs.
-  validateReportInvariants(
-    d as unknown as {
-      candidates: Array<{
-        name: string
-        rationale: string
-        domains: { tlds: Record<string, string> }
-      }>
-      topPicks: Array<{ name: string; reasoning: string; nextSteps: string }>
-    }
-  )
+  // synthesiseReport opts out via skipInvariants because it overwrites
+  // domain statuses with server-side values AFTER parseReport returns;
+  // running the unusable-detection here would see stale LLM statuses, then
+  // can't be safely undone if a 'taken' candidate gets corrected to
+  // 'for_sale' (prefix sticks, topPicks data already destroyed). That path
+  // calls validateReportInvariants itself once the trust-but-verify loop
+  // has settled the final domain statuses.
+  if (!opts.skipInvariants) {
+    validateReportInvariants(
+      d as unknown as {
+        candidates: Array<{
+          name: string
+          rationale: string
+          domains: { tlds: Record<string, string> }
+        }>
+        topPicks: Array<{ name: string; reasoning: string; nextSteps: string }>
+      }
+    )
+  }
 
   // All fields validated above — cast is safe
   return d as unknown as ReportData
 }
 
-export function parseReport(parsed: unknown): ReportData {
-  return validateReportData(parsed)
+export function parseReport(parsed: unknown, opts: { skipInvariants?: boolean } = {}): ReportData {
+  return validateReportData(parsed, opts)
 }
 
 export function parseProposals(parsed: unknown): CandidateProposal[] {
@@ -982,9 +994,11 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 
 # Instructions
 - Assess trademark risk using the data provided. When conflicts are listed, cite specific marks by name in trademarkNotes — include the mark text and at least one identifying detail (registration number, office, or class). When no conflicts are listed, state that clearly. Do NOT invent marks that are not in the provided conflict data.
-- When the data includes a "Coverage note:" line, you MUST preserve its meaning verbatim at the START of trademarkNotes for that candidate. Examples: "No live conflicts found in Signa + EUIPO." (both registries returned no live conflicts in the searched databases — this is preliminary screening, not legal clearance), "Sources disagree (Signa: high, EUIPO: low); using worst-case." (registry results conflict), or "EUIPO check unavailable; risk reflects Signa-only data." (one source failed). This tells the user how confident the risk grade is.
-- Use only the trademarkRisk value provided in the data — do not re-bucket it.
+- When the data includes a "Coverage note:" line, you MUST preserve its meaning verbatim at the START of trademarkNotes for that candidate.
+- Use the provided trademarkRisk as the base. If the conflict data shows an exact match on a live mark in the primary searched office and it is NOT already marked as "high" risk, upgrade it to "high" and explain the severe conflict in the notes.
+- For Australia / APAC reports: prioritize mentioning "IP Australia (IPAU)" in nextSteps and trademarkNotes as the primary office for filing, noting that the search includes WIPO results as a proxy for APAC coverage.
 - Copy domain status values exactly as provided — do not alter them.
+- A status of "for_sale" means the domain is registered but listed on a domain marketplace (Afternic, Dan.com, Sedo, etc.). Surface this in alternates and nextSteps as a positive signal — these are commonly buyable, sometimes inexpensive. Phrase customer-facing copy as "registered, listed for sale on marketplace" rather than "taken".
 - For each TLD marked as "taken" or "likely taken", suggest 2-3 creative alternate domain strings (e.g. getbrandname.com, trybrandname.io). Leave "alternates" as an empty array if no TLD is taken or likely taken.
 - Select the 3 candidates with the best combined trademark safety and domain availability as topPicks. If fewer than 3 candidates are clearly defensible, include only those that are and explain the constraint in "reasoning".
 - 6-DIMENSION SCORING: Evaluate every candidate from 1 to 10 across: Name Quality, Strategic Fit, Trademark Signal, Domain Signal, Differentiation, and Expansion Potential.
@@ -1001,7 +1015,7 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 Call the record_report tool to output your answer.
 Valid values for "style": "descriptive", "invented", "metaphorical", "acronym", "compound".
 Valid values for "trademarkRisk": "low", "moderate", "high", "uncertain".
-Valid values for domain TLDs: "available", "taken", "likely taken", "uncertain".`
+Valid values for domain TLDs: "available", "taken", "likely taken", "for_sale", "uncertain".`
 
 export async function synthesiseReport(
   req: GenerateRequest,
@@ -1074,7 +1088,12 @@ Produce the final brand name report as JSON.`
       () =>
         client().messages.create({
           model: SONNET_MODEL,
-          max_tokens: 6000,
+          // Phase 2 fields (scores, mechanism, triadLabel) plus typical
+          // 8–12 candidates with verbose rationale push past 6000 — the
+          // tool call truncates mid-JSON and parseReport then throws
+          // 'Missing recommendation'. 12000 leaves headroom without
+          // changing latency materially.
+          max_tokens: 12000,
           system: SYNTHESISE_REPORT_PROMPT,
           messages: [{ role: 'user', content: userMessage }],
           tools: [
@@ -1117,7 +1136,13 @@ Produce the final brand name report as JSON.`
                               type: 'object',
                               additionalProperties: {
                                 type: 'string',
-                                enum: ['available', 'taken', 'likely taken', 'uncertain'],
+                                enum: [
+                                  'available',
+                                  'taken',
+                                  'likely taken',
+                                  'for_sale',
+                                  'uncertain',
+                                ],
                               },
                               description:
                                 'Each TLD exactly as provided in the candidate data mapped to its status',
@@ -1224,7 +1249,13 @@ Produce the final brand name report as JSON.`
       model: SONNET_MODEL,
       usage: response.usage,
     })
-    const report = parseReport(toolCall.input)
+    // skipInvariants=true: defer cross-cutting invariant checks until after
+    // the trust-but-verify loop overwrites domain statuses with server-side
+    // values. Otherwise we'd auto-fix unusable-prefix/ranking/topPicks based
+    // on the LLM's pre-overwrite statuses, then the loop would mutate
+    // domains.tlds[*] underneath us — leaving e.g. for_sale candidates
+    // wrongly tagged "Domain unavailable" and dropped from topPicks.
+    const report = parseReport(toolCall.input, { skipInvariants: true })
 
     // NEW Phase 2: Pass through rejected candidates from the generation phase.
     if (opts.rejectedCandidates) {
@@ -1238,12 +1269,94 @@ Produce the final brand name report as JSON.`
     // the confidence matrix and the user sees why each status is what it
     // is. LLM controls narrative; server controls facts.
     const verifiedByName = new Map(verified.map((v) => [v.name, v]))
-    for (const c of report.candidates) {
-      const v = verifiedByName.get(c.name)
-      if (v?.domains.tldSignals) {
-        c.domains.tldSignals = v.domains.tldSignals
-      }
-    }
+    await Promise.all(
+      report.candidates.map(async (c) => {
+        const v = verifiedByName.get(c.name)
+        if (!v) return
+
+        // Trust-but-verify (1): clamp trademarkRisk to the verified floor.
+        // The LLM is instructed to escalate to 'high' on exact matches but is
+        // not forbidden from downgrading — empirically it does, e.g. rating
+        // BREX as 'moderate' despite three live exact-match Brex Inc. regs.
+        if (RISK_RANK[c.trademarkRisk] < RISK_RANK[v.trademark.risk]) {
+          logger.warn(
+            {
+              candidate: c.name,
+              llm: c.trademarkRisk,
+              verified: v.trademark.risk,
+              event: 'auto_fix_risk_clamp',
+            },
+            'LLM downgraded trademark risk below verified — clamping to verified floor'
+          )
+          c.trademarkRisk = v.trademark.risk
+        }
+
+        // Trust-but-verify (2): overwrite domain status with server-side
+        // aggregated value when the LLM altered it. The synthesise prompt
+        // says "copy verbatim" but provides no programmatic enforcement;
+        // empirically the LLM rewrites these (e.g. server: 'available' ->
+        // LLM: 'uncertain'). Server controls facts.
+        for (const [tld, llmStatus] of Object.entries(c.domains.tlds)) {
+          const serverStatus = v.domains.tlds[tld]
+          if (serverStatus && llmStatus !== serverStatus) {
+            logger.warn(
+              {
+                candidate: c.name,
+                tld,
+                llm: llmStatus,
+                server: serverStatus,
+                event: 'auto_fix_domain_status',
+              },
+              'LLM altered domain status from server-side value — overwriting'
+            )
+            c.domains.tlds[tld] = serverStatus
+          }
+        }
+
+        if (v.domains.tldSignals) {
+          c.domains.tldSignals = v.domains.tldSignals
+        }
+
+        // Verify alternates. The synthesise prompt asks the LLM to invent
+        // creative fallback strings (getName.com, tryName.io) when a TLD is
+        // taken. These are LLM strings, NOT verified domains. Run them through
+        // the live availability pipeline and drop any that came back as
+        // confidently taken — the customer should never see an unverified
+        // "fallback" that is itself unavailable.
+        if (c.domains.alternates.length > 0) {
+          const altResults = await Promise.all(
+            c.domains.alternates.map(async (alt) => {
+              try {
+                const result = await checkDomain(alt)
+                return { alt, status: result.status }
+              } catch {
+                return { alt, status: 'uncertain' as const }
+              }
+            })
+          )
+          const filtered = altResults
+            .filter((r) => r.status !== 'taken' && r.status !== 'likely taken')
+            .map((r) => r.alt)
+          const dropped = altResults
+            .filter((r) => r.status === 'taken' || r.status === 'likely taken')
+            .map((r) => r.alt)
+          if (dropped.length > 0) {
+            logger.warn(
+              { candidate: c.name, dropped, kept: filtered, event: 'alternates_filtered' },
+              'dropped LLM-suggested alternates that came back as taken'
+            )
+          }
+          c.domains.alternates = filtered
+        }
+      })
+    )
+    // Cross-cutting invariants run here, AFTER the trust-but-verify loop
+    // has settled the final domain statuses. parseReport was invoked with
+    // skipInvariants=true so we own this single pass — that way unusable
+    // detection (every-TLD-taken), the prefix prepend, ranking partition,
+    // and topPicks filter all see the server-authoritative values, not
+    // the LLM's pre-overwrite ones.
+    validateReportInvariants(report)
     // Grounding check — log warn for any cited mark in trademarkNotes that
     // doesn't appear in the verified input conflicts. Telemetry-only for now;
     // upgrade to strip/retry once we have prod hallucination-rate data.

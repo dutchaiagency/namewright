@@ -1,31 +1,116 @@
-import { lookup } from 'dns/promises'
+import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
 import type { CandidateProposal, DomainAvailability, DomainSignals, DomainStatus } from './types'
 import logger from './logger'
 
-type DnsResult = 'taken' | 'enotfound' | 'error'
+type DnsResult = 'taken' | 'enotfound' | 'error' | 'parked'
 type LayerResult = 'taken' | 'available' | null
 
+// NS suffixes used by the major domain marketplaces. Domains pointing
+// here are typically registered-but-listed-for-sale — a different signal
+// from "registered and actively in use", and one that is positively
+// actionable for the customer (often buyable, sometimes cheap).
+const PARKING_NS_PATTERNS = [
+  /\.afternic\.com\.?$/i, // GoDaddy / Afternic marketplace
+  /\.atom\.com\.?$/i, // atom.com marketplace
+  /\.dan\.com\.?$/i, // Dan.com marketplace
+  /\.undeveloped\.com\.?$/i, // Undeveloped (now Dan)
+  /\.sedoparking\.com\.?$/i, // Sedo
+  /\.parkingcrew\.net\.?$/i, // ParkingCrew
+  /\.bodis\.com\.?$/i, // Bodis
+  /\.uniregistrymarket\.link\.?$/i, // Uniregistry
+]
+
+function isParkingNs(records: string[]): boolean {
+  return records.some((ns) => PARKING_NS_PATTERNS.some((p) => p.test(ns)))
+}
+
+// Probes SOA, NS and A records in parallel. Any positive result → 'taken'.
+// Only when all three return ENOTFOUND/ENODATA do we treat the domain as
+// genuinely absent. The previous lookup()-based check only saw A/AAAA, which
+// mis-reported registered-but-A-less domains (parked, email-only, NS-only)
+// as ENOTFOUND — see vettaro.com regression in dns.test.ts.
+//
+// NS records are inspected directly so a marketplace-parked NS suffix
+// short-circuits to 'parked' before the generic taken check.
 async function checkDns(hostname: string): Promise<DnsResult> {
+  const [soa, ns, a] = await Promise.allSettled([
+    resolveSoa(hostname),
+    resolveNs(hostname),
+    resolve4(hostname),
+  ])
+
+  const nsRecords = ns.status === 'fulfilled' ? ns.value : []
+  if (nsRecords.length > 0 && isParkingNs(nsRecords)) return 'parked'
+
+  const anyTaken =
+    soa.status === 'fulfilled' ||
+    nsRecords.length > 0 ||
+    (a.status === 'fulfilled' && a.value.length > 0)
+  if (anyTaken) return 'taken'
+
+  const allNotFound = [soa, ns, a].every((r) => {
+    if (r.status === 'fulfilled') return false
+    const code = (r.reason as NodeJS.ErrnoException)?.code
+    return code === 'ENOTFOUND' || code === 'ENODATA'
+  })
+  return allNotFound ? 'enotfound' : 'error'
+}
+
+// Per-TLD RDAP endpoint routing. Registry-direct endpoints are dramatically
+// more reliable than the rdap.org proxy, which silently 5xx'd or timed out
+// for every candidate in the 2026-04-26 regression report. Verified against
+// IANA's bootstrap registry on 2026-04-26 — refresh from
+// https://data.iana.org/rdap/dns.json if a TLD owner changes.
+const RDAP_ENDPOINTS: Record<string, string> = {
+  com: 'https://rdap.verisign.com/com/v1/domain/',
+  net: 'https://rdap.verisign.com/net/v1/domain/',
+  io: 'https://rdap.identitydigital.services/rdap/domain/',
+  co: 'https://rdap.nic.co/domain/',
+}
+
+function rdapUrlFor(hostname: string): string {
+  const tld = hostname.split('.').pop()?.toLowerCase() ?? ''
+  const base = RDAP_ENDPOINTS[tld] ?? 'https://rdap.org/domain/'
+  return `${base}${hostname}`
+}
+
+const RDAP_FALLBACK_BASE = 'https://rdap.org/domain/'
+
+async function tryRdap(url: string, hostname: string): Promise<LayerResult> {
   try {
-    await lookup(hostname)
-    return 'taken'
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    if (res.status === 200) return 'taken'
+    if (res.status === 404) return 'available'
+    logger.warn(
+      { domain: hostname, url, status: res.status, event: 'rdap_unexpected_status' },
+      'RDAP returned a non-200/404 status — registry signal lost'
+    )
+    return null
   } catch (err) {
-    const e = err as NodeJS.ErrnoException
-    return e.code === 'ENOTFOUND' ? 'enotfound' : 'error'
+    logger.warn(
+      {
+        domain: hostname,
+        url,
+        err: err instanceof Error ? err.message : String(err),
+        event: 'rdap_fetch_failed',
+      },
+      'RDAP fetch failed — registry signal lost'
+    )
+    return null
   }
 }
 
+// Probes RDAP, falling back from the registry-direct endpoint to rdap.org
+// when the primary returns a non-definitive result (network error or
+// non-200/404 status). The 2026-04-27 smoke showed rdap.nic.co consistently
+// 'fetch failed' — without this fallback, .co traffic loses its registry
+// signal entirely. Avoids re-trying when the primary IS already rdap.org.
 async function checkRdap(hostname: string): Promise<LayerResult> {
-  try {
-    const res = await fetch(`https://rdap.org/domain/${hostname}`, {
-      signal: AbortSignal.timeout(5000),
-    })
-    if (res.status === 200) return 'taken'
-    if (res.status === 404) return 'available'
-    return null
-  } catch {
-    return null
-  }
+  const primaryUrl = rdapUrlFor(hostname)
+  const primary = await tryRdap(primaryUrl, hostname)
+  if (primary !== null) return primary
+  if (primaryUrl.startsWith(RDAP_FALLBACK_BASE)) return null
+  return tryRdap(`${RDAP_FALLBACK_BASE}${hostname}`, hostname)
 }
 
 async function checkWhoisJson(hostname: string): Promise<LayerResult> {
@@ -55,6 +140,10 @@ export function aggregateDomainStatus(
   rdap: LayerResult,
   dd: LayerResult
 ): DomainStatus {
+  // Marketplace NS is a high-confidence positive signal — bypass the
+  // two-source aggregation rule below.
+  if (dns === 'parked') return 'for_sale'
+
   // Strong taken: DNS active + at least one secondary confirms
   if (dns === 'taken' && (rdap === 'taken' || dd === 'taken')) return 'taken'
   // Both secondaries agree taken (covers parked domains with no DNS)
@@ -66,8 +155,16 @@ export function aggregateDomainStatus(
   // DNS taken with no secondary data to contradict
   if (dns === 'taken') return 'likely taken'
 
-  // DNS not found: available if at least one secondary confirms
+  // DNS not found: definitely available if at least one secondary confirms
   if (dns === 'enotfound' && (rdap === 'available' || dd === 'available')) return 'available'
+
+  // DNS not found and secondaries are silent (e.g. timeout or no key):
+  // we assume available as DNS enotfound is a very strong signal for availability.
+  // This prevents the "uncertain" overload that was frustrating users.
+  if (dns === 'enotfound' && rdap === null && dd === null) return 'available'
+
+  // If one secondary says taken but DNS says enotfound, we are uncertain (could be a new registration)
+  if (dns === 'enotfound' && (rdap === 'taken' || dd === 'taken')) return 'uncertain'
 
   return 'uncertain'
 }
@@ -77,7 +174,7 @@ interface DomainCheck {
   signals: DomainSignals
 }
 
-async function checkDomain(hostname: string): Promise<DomainCheck> {
+export async function checkDomain(hostname: string): Promise<DomainCheck> {
   const [dnsResult, rdapResult, wjResult] = await Promise.allSettled([
     checkDns(hostname),
     checkRdap(hostname),
@@ -89,7 +186,7 @@ async function checkDomain(hostname: string): Promise<DomainCheck> {
   const dd = wjResult.status === 'fulfilled' ? wjResult.value : null
 
   const status = aggregateDomainStatus(dns, rdap, dd)
-  logger.debug({ hostname, dns, rdap, dd, status }, 'domain check')
+  logger.debug({ domain: hostname, dns, rdap, dd, status }, 'domain check')
   return { status, signals: { dns, rdap, registrar: dd } }
 }
 

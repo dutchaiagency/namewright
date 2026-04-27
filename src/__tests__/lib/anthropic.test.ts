@@ -34,6 +34,7 @@ import {
   validateStyleDistribution,
 } from '@/lib/anthropic'
 import type { ReportData } from '@/lib/types'
+import logger from '@/lib/logger'
 
 const VALID_REPORT: ReportData = {
   summary: 'A test product',
@@ -131,77 +132,6 @@ describe('parseReport', () => {
     expect(() => parseReport(dirty)).toThrow(/does not match any candidate/)
   })
 
-  it('auto-prepends "Domain unavailable" prefix when LLM omits it on an unusable candidate (P0 #4)', () => {
-    const dirty = {
-      ...VALID_REPORT,
-      candidates: [
-        VALID_REPORT.candidates[0],
-        {
-          name: 'Doomed',
-          style: 'invented' as const,
-          rationale: 'Catchy and short.',
-          trademarkRisk: 'low' as const,
-          trademarkNotes: 'No conflicts.',
-          domains: {
-            tlds: { com: 'taken', io: 'likely taken', co: 'likely taken' },
-            alternates: ['getdoomed.com'],
-          },
-        },
-      ],
-    }
-    const result = parseReport(dirty)
-    expect(result.candidates[1].rationale).toMatch(
-      /^Domain unavailable — naming inspiration only\./
-    )
-    expect(result.candidates[1].rationale).toContain('Catchy and short')
-  })
-
-  it('auto-fixes ranking by moving unusable candidates to the bottom (P0 #4)', () => {
-    const unusable = {
-      name: 'Doomed',
-      style: 'invented' as const,
-      rationale: 'Domain unavailable — naming inspiration only. Catchy and short.',
-      trademarkRisk: 'low' as const,
-      trademarkNotes: 'No conflicts.',
-      domains: {
-        tlds: { com: 'taken', io: 'likely taken', co: 'likely taken' },
-        alternates: ['getdoomed.com'],
-      },
-    }
-    const dirty = {
-      ...VALID_REPORT,
-      // LLM put unusable at position 0; usable TestBrand at position 1
-      candidates: [unusable, VALID_REPORT.candidates[0]],
-      topPicks: [{ name: 'TestBrand', reasoning: 'r', nextSteps: 's' }],
-    }
-    const result = parseReport(dirty)
-    expect(result.candidates.map((c) => c.name)).toEqual(['TestBrand', 'Doomed'])
-  })
-
-  it('auto-removes unusable candidates from topPicks (P0 #4)', () => {
-    const unusable = {
-      name: 'Doomed',
-      style: 'invented' as const,
-      rationale: 'Domain unavailable — naming inspiration only. Catchy and short.',
-      trademarkRisk: 'low' as const,
-      trademarkNotes: 'No conflicts.',
-      domains: {
-        tlds: { com: 'taken', io: 'likely taken', co: 'likely taken' },
-        alternates: ['getdoomed.com'],
-      },
-    }
-    const dirty = {
-      ...VALID_REPORT,
-      candidates: [VALID_REPORT.candidates[0], unusable],
-      topPicks: [
-        { name: 'Doomed', reasoning: 'r1', nextSteps: 's1' },
-        { name: 'TestBrand', reasoning: 'r2', nextSteps: 's2' },
-      ],
-    }
-    const result = parseReport(dirty)
-    expect(result.topPicks.map((p) => p.name)).toEqual(['TestBrand'])
-  })
-
   it('accepts a properly ranked + prefixed unusable candidate at the bottom', () => {
     const unusable = {
       name: 'Doomed',
@@ -264,6 +194,102 @@ describe('parseReport', () => {
     }
     const tlds = parseReport(dirty).candidates[0].domains.tlds
     expect(Object.keys(tlds)).toEqual(['com', 'io'])
+  })
+
+  it('auto-fixes missing UNUSABLE_PREFIX on a candidate whose every TLD is taken', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: 'ok',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+        {
+          name: 'BREX',
+          style: 'acronym',
+          rationale: 'Acronym pick.',
+          trademarkRisk: 'high',
+          trademarkNotes: 'BREX taken.',
+          domains: { tlds: { com: 'likely taken', io: 'likely taken' }, alternates: [] },
+        },
+      ],
+      topPicks: [{ name: 'Vettaro', reasoning: 'r', nextSteps: 'n' }],
+    }
+
+    const report = parseReport(input)
+    expect(report.candidates[1].name).toBe('BREX')
+    expect(report.candidates[1].rationale).toMatch(
+      /^Domain unavailable — naming inspiration only\. /
+    )
+  })
+
+  it('moves an unusable candidate to the bottom of the candidates list', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'BREX',
+          style: 'acronym',
+          rationale: 'Domain unavailable — naming inspiration only. Acronym pick.',
+          trademarkRisk: 'high',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'likely taken', io: 'likely taken' }, alternates: [] },
+        },
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+      ],
+      topPicks: [{ name: 'Vettaro', reasoning: 'r', nextSteps: 'n' }],
+    }
+
+    const report = parseReport(input)
+    expect(report.candidates.map((c) => c.name)).toEqual(['Vettaro', 'BREX'])
+  })
+
+  it('removes an unusable candidate from topPicks', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+        {
+          name: 'BREX',
+          style: 'acronym',
+          rationale: 'Domain unavailable — naming inspiration only. Acronym.',
+          trademarkRisk: 'high',
+          trademarkNotes: '.',
+          domains: { tlds: { com: 'likely taken', io: 'likely taken' }, alternates: [] },
+        },
+      ],
+      topPicks: [
+        { name: 'Vettaro', reasoning: 'r', nextSteps: 'n' },
+        { name: 'BREX', reasoning: 'r', nextSteps: 'n' },
+      ],
+    }
+
+    const report = parseReport(input)
+    expect(report.topPicks.map((p) => p.name)).toEqual(['Vettaro'])
   })
 })
 
@@ -579,6 +605,380 @@ describe('synthesiseReport', () => {
       )
     ).rejects.toThrow('Model did not call the')
   })
+
+  it('clamps LLM trademarkRisk up to verified server-side floor', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+    const verified = [
+      {
+        name: 'BREX',
+        style: 'acronym' as const,
+        rationale: 'Acronym candidate.',
+        trademark: {
+          candidateName: 'BREX',
+          risk: 'high' as const,
+          notes: 'Active conflicts: BREX, #7145951 USPTO.',
+          sources: ['Signa (USPTO)'],
+          conflicts: [
+            {
+              markText: 'BREX',
+              office: 'uspto' as const,
+              jurisdiction: 'us',
+              niceClasses: [42],
+              registrationNumber: '7145951',
+              ownerName: 'Brex Inc.',
+              isLive: true,
+              relevanceScore: 100,
+            },
+          ],
+        },
+        domains: {
+          tlds: { com: 'likely taken' as const, io: 'likely taken' as const },
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: 'BREX test.',
+        recommendation: 'BREX.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'BREX',
+            style: 'acronym',
+            rationale: 'Acronym candidate.',
+            trademarkRisk: 'moderate', // LLM downgraded
+            trademarkNotes: 'BREX is held by Brex Inc.',
+            domains: {
+              tlds: { com: 'likely taken', io: 'likely taken' },
+              alternates: [],
+            },
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].trademarkRisk).toBe('high')
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidate: 'BREX',
+        llm: 'moderate',
+        verified: 'high',
+        event: 'auto_fix_risk_clamp',
+      }),
+      expect.any(String)
+    )
+    warnSpy.mockRestore()
+  })
+
+  it('overwrites LLM domain status with server-side aggregated value when they differ', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+    const verified = [
+      {
+        name: 'Vettaro',
+        style: 'invented' as const,
+        rationale: 'Coined.',
+        trademark: {
+          candidateName: 'Vettaro',
+          risk: 'low' as const,
+          notes: 'No conflicts.',
+          sources: ['Signa'],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'taken' as const, io: 'available' as const },
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Vettaro',
+            style: 'invented',
+            rationale: 'Coined.',
+            trademarkRisk: 'low',
+            trademarkNotes: 'No conflicts.',
+            domains: {
+              tlds: { com: 'uncertain', io: 'available' },
+              alternates: [],
+            },
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].domains.tlds.com).toBe('taken')
+    expect(report.candidates[0].domains.tlds.io).toBe('available')
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidate: 'Vettaro',
+        tld: 'com',
+        llm: 'uncertain',
+        server: 'taken',
+        event: 'auto_fix_domain_status',
+      }),
+      expect.any(String)
+    )
+    warnSpy.mockRestore()
+  })
+
+  it('drops alternates that come back as taken or likely taken', async () => {
+    // Spy on dns.checkDomain so we control alternate-availability outcomes.
+    const dnsModule = await import('@/lib/dns')
+    const spy = jest
+      .spyOn(dnsModule, 'checkDomain')
+      .mockImplementation(async (hostname: string) => {
+        if (hostname === 'getmarkfront.com') {
+          return { status: 'taken', signals: { dns: 'taken', rdap: 'taken', registrar: null } }
+        }
+        if (hostname === 'trymarkfront.io') {
+          return {
+            status: 'available',
+            signals: { dns: 'enotfound', rdap: 'available', registrar: null },
+          }
+        }
+        return { status: 'uncertain', signals: { dns: 'enotfound', rdap: null, registrar: null } }
+      })
+
+    const verified = [
+      {
+        name: 'Markfront',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Markfront',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'taken' as const, io: 'available' as const }, alternates: [] },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Markfront',
+            style: 'compound',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: {
+              tlds: { com: 'taken', io: 'available' },
+              alternates: ['getmarkfront.com', 'trymarkfront.io', 'markfront.io'],
+            },
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].domains.alternates).toEqual(['trymarkfront.io', 'markfront.io'])
+    spy.mockRestore()
+  })
+
+  it('reapplies unusable invariants after server overwrites domains to for_sale', async () => {
+    // The LLM mis-labels markfront's TLDs as 'taken' / 'taken'. The verified
+    // server-side has detected marketplace NS for both, so it overwrites to
+    // 'for_sale'. The unusable check should NOT mark this as unusable —
+    // for_sale is acquirable and the user should see the candidate normally.
+    const verified = [
+      {
+        name: 'Markfront',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Markfront',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'for_sale' as const, io: 'for_sale' as const }, // server: both for sale
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Markfront',
+            style: 'compound',
+            rationale: 'Useful candidate.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: {
+              tlds: { com: 'taken', io: 'taken' }, // LLM (wrongly) said both taken
+              alternates: [],
+            },
+          },
+        ],
+        topPicks: [{ name: 'Markfront', reasoning: 'r', nextSteps: 'n' }],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    // The candidate's domain status should be the server-side for_sale...
+    expect(report.candidates[0].domains.tlds.com).toBe('for_sale')
+    expect(report.candidates[0].domains.tlds.io).toBe('for_sale')
+    // ...AND the unusable-candidate auto-fix should NOT have prepended the prefix,
+    // because for_sale is acquirable, not "every TLD taken".
+    expect(report.candidates[0].rationale).not.toMatch(/^Domain unavailable/)
+    // ...AND topPicks should retain Markfront.
+    expect(report.topPicks.map((p) => p.name)).toContain('Markfront')
+  })
+
+  it('reapplies unusable invariants after server overwrites domains to taken', async () => {
+    // Inverse case: LLM said 'available' but server caught the registration.
+    // After the overwrite, every TLD is taken — should now be marked unusable.
+    const verified = [
+      {
+        name: 'Sleepyfox',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Sleepyfox',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'taken' as const, io: 'taken' as const }, // server caught registration
+          alternates: [],
+        },
+      },
+      {
+        name: 'Backup', // a usable candidate so topPicks isn't empty
+        style: 'invented' as const,
+        rationale: 'B.',
+        trademark: {
+          candidateName: 'Backup',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: {
+          tlds: { com: 'available' as const, io: 'available' as const },
+          alternates: [],
+        },
+      },
+    ]
+
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Sleepyfox',
+            style: 'compound',
+            rationale: 'Useful candidate.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'available', io: 'available' }, alternates: [] }, // LLM was optimistic
+          },
+          {
+            name: 'Backup',
+            style: 'invented',
+            rationale: 'B.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+          },
+        ],
+        topPicks: [
+          { name: 'Sleepyfox', reasoning: 'r', nextSteps: 'n' },
+          { name: 'Backup', reasoning: 'r', nextSteps: 'n' },
+        ],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    // Sleepyfox's TLDs got overwritten to taken...
+    const sleepy = report.candidates.find((c) => c.name === 'Sleepyfox')!
+    expect(sleepy.domains.tlds.com).toBe('taken')
+    expect(sleepy.domains.tlds.io).toBe('taken')
+    // ...AND the unusable-candidate auto-fix should have prepended the prefix.
+    expect(sleepy.rationale).toMatch(/^Domain unavailable — naming inspiration only\. /)
+    // ...AND topPicks should NOT contain Sleepyfox now.
+    expect(report.topPicks.map((p) => p.name)).not.toContain('Sleepyfox')
+  })
 })
 
 jest.mock('@/lib/signa', () => ({
@@ -587,6 +987,10 @@ jest.mock('@/lib/signa', () => ({
 }))
 jest.mock('@/lib/dns', () => ({
   checkAllDomains: jest.fn(),
+  checkDomain: jest.fn().mockResolvedValue({
+    status: 'uncertain',
+    signals: { dns: null, rdap: null, registrar: null },
+  }),
 }))
 jest.mock('@/lib/euipo', () => ({
   checkAllEuipoTrademarks: jest.fn(),
