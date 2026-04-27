@@ -44,4 +44,22 @@ describe('ReportPdfDocument', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.getByText('Strategic guidance here.')).toBeInTheDocument()
   })
+
+  it('renders the mechanism string when present on a candidate', () => {
+    const report = makeReport({
+      candidates: [
+        {
+          ...makeReport().candidates[0],
+          mechanism: 'The hard T and K sounds imply precision.',
+        },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getByText(/The hard T and K sounds imply precision/i)).toBeInTheDocument()
+  })
+
+  it('omits the mechanism block when not present', () => {
+    render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+    expect(screen.queryByText(/MECHANISM/i)).not.toBeInTheDocument()
+  })
 })

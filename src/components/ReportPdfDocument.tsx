@@ -88,6 +88,26 @@ const s = StyleSheet.create({
   candidateName: { fontSize: 11, fontFamily: 'Helvetica-Bold', color: '#111827' },
   candidateStyle: { fontSize: 7, color: '#9ca3af', letterSpacing: 1 },
   candidateRationale: { fontSize: 8.5, color: '#6b7280', lineHeight: 1.55, marginBottom: 5 },
+  mechanismBlock: {
+    marginTop: 4,
+    marginBottom: 6,
+    paddingLeft: 8,
+    borderLeftWidth: 2,
+    borderLeftColor: '#FF4F00',
+  },
+  mechanismLabel: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 1.5,
+    marginBottom: 2,
+    fontFamily: 'Helvetica-Bold',
+  },
+  mechanismText: {
+    fontSize: 8,
+    color: '#6b7280',
+    lineHeight: 1.5,
+    fontFamily: 'Helvetica-Oblique',
+  },
   trademarkRow: { flexDirection: 'row', marginBottom: 6 },
   trademarkLabel: { fontSize: 7, color: '#9ca3af', letterSpacing: 1, width: 22, paddingTop: 1 },
   trademarkText: { fontSize: 8, color: '#6b7280', lineHeight: 1.5, flex: 1 },
@@ -136,6 +156,12 @@ function CandidatePdfRow({ c, rank }: { c: ReportData['candidates'][number]; ran
         </Text>
       </View>
       <Text style={s.candidateRationale}>{c.rationale}</Text>
+      {c.mechanism && (
+        <View style={s.mechanismBlock}>
+          <Text style={s.mechanismLabel}>MECHANISM</Text>
+          <Text style={s.mechanismText}>{c.mechanism}</Text>
+        </View>
+      )}
       <View style={s.trademarkRow}>
         <Text style={s.trademarkLabel}>TM</Text>
         <Text style={s.trademarkText}>{c.trademarkNotes}</Text>
