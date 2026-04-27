@@ -28,15 +28,33 @@ export function CandidateRow({
   previewLocked?: boolean
 }) {
   const isTopPick = index === 0
+  const isConsidered =
+    (c.usability ??
+      (Object.values(c.domains.tlds).some((s) => s === 'available' || s === 'for_sale')
+        ? 'usable'
+        : 'considered')) === 'considered'
+  const hasMarketplaceTld = Object.values(c.domains.tlds).includes('for_sale')
 
   return (
-    <div className="card-container candidate-card-hover p-8 space-y-6 mb-6">
-      <div className="flex justify-between items-start">
-        <div>
+    <div
+      className={`card-container candidate-card-hover p-8 space-y-6 mb-6 ${
+        isConsidered ? 'opacity-70' : ''
+      }`}
+    >
+      <div className="flex justify-between items-start gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <h3 className="serif text-4xl font-medium text-[#111111]">{c.name}</h3>
+          {hasMarketplaceTld && !isConsidered && (
+            <span
+              className="inline-block rounded-sm bg-amber-100 px-1.5 py-0.5 mono text-[10px] uppercase tracking-wider text-amber-800"
+              title="At least one TLD is registered and listed for sale on a marketplace"
+            >
+              Marketplace
+            </span>
+          )}
         </div>
-        {isTopPick && (
-          <div className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter">
+        {isTopPick && !isConsidered && (
+          <div className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter shrink-0">
             Top Pick
           </div>
         )}
