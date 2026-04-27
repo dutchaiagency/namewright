@@ -773,7 +773,10 @@ export function parseReport(parsed: unknown, opts: { skipInvariants?: boolean } 
 
 export function parseProposals(parsed: unknown): CandidateProposal[] {
   if (!Array.isArray(parsed)) throw new Error('Response is not an array')
-  if (parsed.length < 5) throw new Error(`Too few candidates: ${parsed.length}`)
+  // Hard floor matched to the soft minItems target (16-20) with ±37% headroom.
+  // A 9-candidate response when we asked for 16-20 is a meaningful LLM failure
+  // that should fail loud rather than silently produce a degraded report.
+  if (parsed.length < 10) throw new Error(`Too few candidates: ${parsed.length}`)
 
   for (const [i, c] of (parsed as unknown[]).entries()) {
     validateCandidateBase(c, i)

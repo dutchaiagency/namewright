@@ -52,13 +52,13 @@ const VALID_REPORT: ReportData = {
   recommendation: 'Go with TestBrand',
 }
 
-const MOCK_PROPOSALS = Array.from({ length: 8 }, (_, i) => ({
+const MOCK_PROPOSALS = Array.from({ length: 10 }, (_, i) => ({
   name: `Brand${i}`,
   style: 'invented' as const,
   rationale: 'Good rationale.',
 }))
 
-const VALID_PROPOSALS = Array.from({ length: 8 }, (_, i) => ({
+const VALID_PROPOSALS = Array.from({ length: 10 }, (_, i) => ({
   name: `Brand${i}`,
   style: 'invented' as const,
   rationale: 'Strategic rationale here.',
@@ -296,13 +296,23 @@ describe('parseReport', () => {
 describe('parseProposals', () => {
   it('parses a valid JSON array', () => {
     const result = parseProposals(VALID_PROPOSALS)
-    expect(result).toHaveLength(8)
+    expect(result).toHaveLength(10)
     expect(result[0].name).toBe('Brand0')
     expect(result[0].style).toBe('invented')
   })
-  it('throws when fewer than 5 candidates returned', () => {
+  it('throws when fewer than 10 candidates returned', () => {
     const tooFew = VALID_PROPOSALS.slice(0, 3)
     expect(() => parseProposals(tooFew)).toThrow('Too few candidates: 3')
+  })
+
+  it('rejects 9 candidates with a clear error', () => {
+    const nine = VALID_PROPOSALS.slice(0, 9)
+    expect(() => parseProposals(nine)).toThrow(/Too few candidates: 9/)
+  })
+
+  it('accepts exactly 10 candidates', () => {
+    const ten = VALID_PROPOSALS.slice(0, 10)
+    expect(() => parseProposals(ten)).not.toThrow()
   })
 
   it('throws when no array found', () => {
@@ -331,7 +341,7 @@ describe('generateCandidates', () => {
       nameType: 'company',
     })
 
-    expect(result.proposals).toHaveLength(8)
+    expect(result.proposals).toHaveLength(10)
     expect(result.filteredCandidates).toHaveLength(3)
     expect(result.proposals[0].name).toBe('Brand0')
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-4-6' }))
@@ -396,7 +406,7 @@ describe('generateCandidates', () => {
       nameType: 'company',
     })
 
-    expect(result.proposals).toHaveLength(8)
+    expect(result.proposals).toHaveLength(10)
     expect(mockCreate).toHaveBeenCalledTimes(2)
   })
 
@@ -429,7 +439,7 @@ describe('generateCandidates', () => {
       nameType: 'company',
     })
 
-    expect(result.proposals).toHaveLength(8)
+    expect(result.proposals).toHaveLength(10)
     expect(mockCreate).toHaveBeenCalledTimes(2)
     // Confirm the retry carried the ASCII caveat in the user message
     const retryCall = mockCreate.mock.calls[1][0]
@@ -519,7 +529,7 @@ const MOCK_DOMAINS: DomainAvailability = {
   alternates: [],
 }
 
-const VERIFIED = Array.from({ length: 8 }, (_, i) => ({
+const VERIFIED = Array.from({ length: 10 }, (_, i) => ({
   name: `Brand${i}`,
   style: 'invented' as const,
   rationale: 'Good rationale.',
@@ -564,7 +574,7 @@ describe('synthesiseReport', () => {
       VERIFIED
     )
 
-    expect(result.candidates).toHaveLength(8)
+    expect(result.candidates).toHaveLength(10)
     expect(result.topPicks).toHaveLength(3)
     expect(result.summary).toBe('A SaaS tool for developers.')
   })
@@ -1052,7 +1062,7 @@ describe('generateReport orchestrator', () => {
     expect(checkAllTrademarks).toHaveBeenCalledWith(MOCK_PROPOSALS, 42, 'Global')
     expect(checkAllDomains).toHaveBeenCalledWith(MOCK_PROPOSALS, ['com', 'io', 'co'])
     expect(mockCreate).toHaveBeenCalledTimes(3)
-    expect(result.candidates).toHaveLength(8)
+    expect(result.candidates).toHaveLength(10)
   })
 
   it('passes the inferred Nice class to the trademark check', async () => {
