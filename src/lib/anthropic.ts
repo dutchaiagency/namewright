@@ -322,6 +322,10 @@ const MARK_CITATION_STOPWORDS = new Set([
   'EUIPO',
   'WIPO',
   'IPO',
+  'IP',
+  'IPAU',
+  'IPNZ',
+  'IPSG',
   'CLASS',
   'LIVE',
   'DEAD',
@@ -385,9 +389,12 @@ const MARK_CITATION_STOPWORDS = new Set([
 ])
 
 // Matches tokens that look like trademark registration numbers, not mark
-// names. Examples: EUIPO "W01234567" or "019187046"; USPTO "3474135".
-// Citations to these are references to record IDs, not brand names.
-const REG_NUMBER_RE = /^[A-Z]?\d{5,}$/
+// names. Examples: USPTO "3474135"; EUIPO "W01234567" / "019187046";
+// WIPO Madrid "WO1788611"; CTM "EM12345"; UK "UK00003456789";
+// EUTM "EUTM01876543". Up to 4-letter office prefix + 5+ digits — covers
+// all major-jurisdiction formats observed during the 2026-04-27 LLM smoke
+// run. Citations to these are references to record IDs, not brand names.
+const REG_NUMBER_RE = /^[A-Z]{0,4}\d{5,}$/
 
 // Extracts ALL-CAPS token sequences from trademarkNotes that look like mark
 // citations (distinct from vocabulary words excluded above). Used by the

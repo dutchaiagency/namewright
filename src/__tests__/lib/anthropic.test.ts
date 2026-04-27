@@ -1202,6 +1202,27 @@ describe('extractCitedMarks', () => {
     const cited = extractCitedMarks(notes)
     expect(cited.filter((m) => m === 'CADENCE')).toHaveLength(1)
   })
+
+  it('ignores 2-letter prefix registration numbers (WO Madrid)', () => {
+    const result = extractCitedMarks('Conflict with WO1788611 in WIPO records.')
+    expect(result).not.toContain('WO1788611')
+  })
+
+  it('ignores 3-letter prefix registration numbers (EUTM, BX)', () => {
+    const result = extractCitedMarks('Nearby EUTM01876543 and BX9876543 found.')
+    expect(result).not.toContain('EUTM01876543')
+    expect(result).not.toContain('BX9876543')
+  })
+
+  it('treats IP / IPAU / IPNZ / IPSG as stopwords (office abbreviations)', () => {
+    const result = extractCitedMarks(
+      'Filing in IP Australia (IPAU) and IP New Zealand (IPNZ) and IP Singapore (IPSG).'
+    )
+    expect(result).not.toContain('IP')
+    expect(result).not.toContain('IPAU')
+    expect(result).not.toContain('IPNZ')
+    expect(result).not.toContain('IPSG')
+  })
 })
 
 describe('validateGroundedMarks', () => {
