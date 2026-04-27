@@ -847,7 +847,7 @@ export async function inferNiceClass(
   }
 }
 
-const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 8-12 brand name candidates for the product described.
+const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 16-20 brand name candidates for the product described.
 
 # Instructions
 - Prefer single-word names. Use a multi-word name only when no single word can capture the concept.
@@ -868,13 +868,13 @@ const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 
   - Product names are evaluated within their goods/services class — a product name can coexist with an identical mark in an unrelated class. Phrase rationale and risk framing accordingly.
 - Treat the constraints field as hard requirements. Every candidate must satisfy them (e.g. "max 6 characters" eliminates any name longer than 6 characters; "no acronyms" eliminates the acronym style entirely). If a constraint is contradictory or impossible, do not attempt it — instead generate the best candidates you can and note the conflict in the rationale of affected names.
 - For each candidate write 2-3 sentences of strategic rationale explaining why it fits.
-- TRACK REJECTIONS: Keep track of 3-5 names that you generated but rejected (e.g. too descriptive, too generic, or high trademark risk in your internal model). You will return these separately as "filteredCandidates".
+- TRACK REJECTIONS: Keep track of 5-8 names that you generated but rejected (e.g. too descriptive, too generic, or high trademark risk in your internal model). You will return these separately as "filteredCandidates".
 
 # Output
 Call the record_candidates tool to output your answer.
 Valid values for "style": "descriptive", "invented", "metaphorical", "acronym", "compound".
 
-Return 8-12 items. No trademark or domain data — that is handled separately.`
+Return 16-20 items. No trademark or domain data — that is handled separately.`
 
 // Detects errors thrown by the homoglyph validator so we can retry the LLM
 // call with a stricter ASCII caveat rather than failing the whole pipeline.
@@ -933,8 +933,8 @@ Generate brand name candidates as a JSON array.`
                     },
                     required: ['name', 'style', 'rationale'],
                   },
-                  minItems: 8,
-                  maxItems: 12,
+                  minItems: 16,
+                  maxItems: 20,
                 },
                 filteredCandidates: {
                   type: 'array',
@@ -950,8 +950,8 @@ Generate brand name candidates as a JSON array.`
                     },
                     required: ['name', 'reason'],
                   },
-                  minItems: 3,
-                  maxItems: 5,
+                  minItems: 5,
+                  maxItems: 8,
                 },
               },
               required: ['candidates', 'filteredCandidates'],
