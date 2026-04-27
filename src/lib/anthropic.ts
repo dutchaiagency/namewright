@@ -877,6 +877,11 @@ export async function inferNiceClass(
   }
 }
 
+// The unicorn-name exclusion list inside this prompt (Brex, Stripe, Notion,
+// Figma, Linear, Vercel, Anthropic, OpenAI, Datadog, Snowflake, Databricks,
+// Atlassian, Canva) is hand-curated and review-quarterly. Add new names when
+// telemetry shows the LLM generating obvious lookalikes; trim names that
+// have faded from cultural relevance. Last reviewed: 2026-04.
 const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 16-20 brand name candidates for the product described.
 
 # Instructions
