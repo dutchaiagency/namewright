@@ -162,6 +162,15 @@ const s = StyleSheet.create({
   scoreValue: { color: '#111827', fontFamily: 'Helvetica-Bold' },
   scoreBarTrack: { height: 2, backgroundColor: '#EAEAEA', marginTop: 2 },
   scoreBarFill: { height: 2, backgroundColor: '#FF4F00' },
+  alternatesBlock: { marginTop: 4 },
+  alternatesLabel: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 1,
+    fontFamily: 'Helvetica-Bold',
+    marginBottom: 2,
+  },
+  alternatesText: { fontSize: 8, color: '#6b7280', lineHeight: 1.5 },
 })
 
 function formatScoreKey(key: string): string {
@@ -218,6 +227,12 @@ function CandidatePdfRow({ c, rank }: { c: ReportData['candidates'][number]; ran
           </View>
         ))}
       </View>
+      {c.domains.alternates.length > 0 && (
+        <View style={s.alternatesBlock}>
+          <Text style={s.alternatesLabel}>ALTERNATES</Text>
+          <Text style={s.alternatesText}>{c.domains.alternates.join(' · ')}</Text>
+        </View>
+      )}
     </View>
   )
 }

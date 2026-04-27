@@ -97,4 +97,26 @@ describe('ReportPdfDocument', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.queryByText(/name quality/i)).not.toBeInTheDocument()
   })
+
+  it('renders alternates list when present on a candidate', () => {
+    const report = makeReport({
+      candidates: [
+        {
+          ...makeReport().candidates[0],
+          domains: {
+            tlds: { com: 'taken', io: 'available' },
+            alternates: ['getacmely.com', 'tryacmely.io'],
+          },
+        },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getByText(/getacmely\.com/)).toBeInTheDocument()
+    expect(screen.getByText(/tryacmely\.io/)).toBeInTheDocument()
+  })
+
+  it('omits alternates section when list is empty', () => {
+    render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+    expect(screen.queryByText(/^ALTERNATES$/i)).not.toBeInTheDocument()
+  })
 })
