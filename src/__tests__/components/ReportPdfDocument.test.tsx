@@ -62,4 +62,39 @@ describe('ReportPdfDocument', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.queryByText(/MECHANISM/i)).not.toBeInTheDocument()
   })
+
+  it('renders the 6-dimension scoring matrix when scores are present', () => {
+    const report = makeReport({
+      candidates: [
+        {
+          ...makeReport().candidates[0],
+          scores: {
+            nameQuality: 8,
+            strategicFit: 7,
+            trademarkSignal: 9,
+            domainSignal: 8,
+            differentiation: 7,
+            expansionPotential: 6,
+          },
+        },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    for (const label of [
+      /name quality/i,
+      /strategic fit/i,
+      /trademark signal/i,
+      /domain signal/i,
+      /differentiation/i,
+      /expansion potential/i,
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+    expect(screen.getAllByText(/8\s*\/\s*10/).length).toBeGreaterThan(0)
+  })
+
+  it('omits scoring matrix when scores are not set', () => {
+    render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+    expect(screen.queryByText(/name quality/i)).not.toBeInTheDocument()
+  })
 })

@@ -142,7 +142,34 @@ const s = StyleSheet.create({
     borderTopColor: '#e5e7eb',
     borderTopStyle: 'solid',
   },
+  scoresBlock: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  scoreItem: {
+    width: '33%',
+    paddingRight: 8,
+    marginBottom: 6,
+  },
+  scoreLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    fontSize: 7,
+  },
+  scoreLabel: { color: '#9ca3af', textTransform: 'uppercase', letterSpacing: 1 },
+  scoreValue: { color: '#111827', fontFamily: 'Helvetica-Bold' },
+  scoreBarTrack: { height: 2, backgroundColor: '#EAEAEA', marginTop: 2 },
+  scoreBarFill: { height: 2, backgroundColor: '#FF4F00' },
 })
+
+function formatScoreKey(key: string): string {
+  return key
+    .replace(/([A-Z])/g, ' $1')
+    .toLowerCase()
+    .trim()
+}
 
 function CandidatePdfRow({ c, rank }: { c: ReportData['candidates'][number]; rank: number }) {
   return (
@@ -160,6 +187,21 @@ function CandidatePdfRow({ c, rank }: { c: ReportData['candidates'][number]; ran
         <View style={s.mechanismBlock}>
           <Text style={s.mechanismLabel}>MECHANISM</Text>
           <Text style={s.mechanismText}>{c.mechanism}</Text>
+        </View>
+      )}
+      {c.scores && (
+        <View style={s.scoresBlock}>
+          {Object.entries(c.scores).map(([key, value]) => (
+            <View key={key} style={s.scoreItem}>
+              <View style={s.scoreLabelRow}>
+                <Text style={s.scoreLabel}>{formatScoreKey(key)}</Text>
+                <Text style={s.scoreValue}>{value}/10</Text>
+              </View>
+              <View style={s.scoreBarTrack}>
+                <View style={[s.scoreBarFill, { width: `${(value as number) * 10}%` }]} />
+              </View>
+            </View>
+          ))}
         </View>
       )}
       <View style={s.trademarkRow}>
