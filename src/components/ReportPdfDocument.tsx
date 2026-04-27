@@ -1,6 +1,15 @@
 import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer'
 import type { ReportData } from '@/lib/types'
 
+// Render-side fallback for R2-stored pre-curation reports that don't carry
+// the server-computed `usability` field. Same logic as FullReport.tsx.
+function deriveUsability(c: ReportData['candidates'][number]): 'usable' | 'considered' {
+  if (c.usability) return c.usability
+  return Object.values(c.domains.tlds).some((s) => s === 'available' || s === 'for_sale')
+    ? 'usable'
+    : 'considered'
+}
+
 const RISK_COLORS: Record<string, string> = {
   low: '#16a34a',
   moderate: '#d97706',
@@ -92,6 +101,18 @@ const s = StyleSheet.create({
     lineHeight: 1.6,
     fontFamily: 'Helvetica-Oblique',
   },
+  tightNamespaceBox: {
+    marginBottom: 16,
+    padding: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: '#d97706',
+    backgroundColor: '#fef3c7',
+  },
+  tightNamespaceText: {
+    fontSize: 9,
+    color: '#5c4a36',
+    lineHeight: 1.5,
+  },
   disclaimer: {
     fontSize: 7.5,
     color: '#9ca3af',
@@ -103,7 +124,40 @@ const s = StyleSheet.create({
   },
 })
 
+function CandidatePdfRow({ c, rank }: { c: ReportData['candidates'][number]; rank: number }) {
+  return (
+    <View key={c.name} style={s.candidateRow} wrap={false}>
+      <View style={s.candidateHeader}>
+        <Text style={s.candidateName}>
+          {String(rank).padStart(2, '0')}. {c.name}
+        </Text>
+        <Text style={[s.candidateStyle, { color: RISK_COLORS[c.trademarkRisk] ?? '#9ca3af' }]}>
+          {c.trademarkRisk.toUpperCase()} RISK
+        </Text>
+      </View>
+      <Text style={s.candidateRationale}>{c.rationale}</Text>
+      <View style={s.trademarkRow}>
+        <Text style={s.trademarkLabel}>TM</Text>
+        <Text style={s.trademarkText}>{c.trademarkNotes}</Text>
+      </View>
+      <View style={s.domainsRow}>
+        {Object.entries(c.domains.tlds).map(([tld, status]) => (
+          <View key={tld} style={s.domainItem}>
+            <Text style={s.domainTld}>.{tld}</Text>
+            <Text style={[s.domainStatus, { color: DOMAIN_COLORS[status] ?? '#9ca3af' }]}>
+              {DOMAIN_LABELS[status] ?? status}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}
+
 export function ReportPdfDocument({ report, today }: { report: ReportData; today: string }) {
+  const usable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
+  const considered = report.candidates.filter((c) => deriveUsability(c) === 'considered')
+
   return (
     <Document title="Namewright Brand Research Report">
       <Page size="A4" style={s.page}>
@@ -117,6 +171,12 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
           <View style={s.divider} />
           <Text style={s.summary}>{report.summary}</Text>
         </View>
+
+        {report.tightNamespaceNote && (
+          <View style={s.tightNamespaceBox} wrap={false}>
+            <Text style={s.tightNamespaceText}>{report.tightNamespaceNote}</Text>
+          </View>
+        )}
 
         {report.topPicks.length > 0 && (
           <View style={s.section}>
@@ -136,39 +196,25 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
           </View>
         )}
 
-        <View style={s.section}>
-          <Text style={s.sectionLabel}>ALL CANDIDATES — RANKED</Text>
-          <View style={s.divider} />
-          {report.candidates.map((c, i) => (
-            <View key={c.name} style={s.candidateRow} wrap={false}>
-              <View style={s.candidateHeader}>
-                <Text style={s.candidateName}>
-                  {String(i + 1).padStart(2, '0')}. {c.name}
-                </Text>
-                <Text
-                  style={[s.candidateStyle, { color: RISK_COLORS[c.trademarkRisk] ?? '#9ca3af' }]}
-                >
-                  {c.trademarkRisk.toUpperCase()} RISK
-                </Text>
-              </View>
-              <Text style={s.candidateRationale}>{c.rationale}</Text>
-              <View style={s.trademarkRow}>
-                <Text style={s.trademarkLabel}>TM</Text>
-                <Text style={s.trademarkText}>{c.trademarkNotes}</Text>
-              </View>
-              <View style={s.domainsRow}>
-                {Object.entries(c.domains.tlds).map(([tld, status]) => (
-                  <View key={tld} style={s.domainItem}>
-                    <Text style={s.domainTld}>.{tld}</Text>
-                    <Text style={[s.domainStatus, { color: DOMAIN_COLORS[status] ?? '#9ca3af' }]}>
-                      {DOMAIN_LABELS[status] ?? status}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ))}
-        </View>
+        {usable.length > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionLabel}>AVAILABLE NOW — {usable.length}</Text>
+            <View style={s.divider} />
+            {usable.map((c, i) => (
+              <CandidatePdfRow key={c.name} c={c} rank={i + 1} />
+            ))}
+          </View>
+        )}
+
+        {considered.length > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionLabel}>ALSO CONSIDERED — {considered.length}</Text>
+            <View style={s.divider} />
+            {considered.map((c, i) => (
+              <CandidatePdfRow key={c.name} c={c} rank={usable.length + i + 1} />
+            ))}
+          </View>
+        )}
 
         {report.recommendation && (
           <View style={s.section} wrap={false}>
