@@ -657,6 +657,32 @@ describe('synthesiseReport', () => {
     expect(callArgs.messages[0].content).toContain('TLD com: available')
   })
 
+  it('SYNTHESISE_REPORT_PROMPT explicitly frames uncertain as not-positive', async () => {
+    mockCreate = jest.fn().mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [],
+        topPicks: [],
+      })
+    )
+    await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Global',
+        nameType: 'company',
+        tlds: ['com'],
+      },
+      []
+    ).catch(() => {})
+
+    const systemPrompt = mockCreate.mock.calls[0][0].system as string
+    expect(systemPrompt).toMatch(/'uncertain' is NOT a positive signal/i)
+    expect(systemPrompt).toMatch(/couldn't verify/i)
+  })
+
   it('throws when model does not call the expected tool', async () => {
     mockCreate.mockResolvedValue({ content: [], usage: { input_tokens: 100, output_tokens: 50 } })
 
