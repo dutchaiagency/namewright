@@ -5,6 +5,15 @@ import { PdfExportButton } from './PdfExportButton'
 import { AffiliateLinks } from './AffiliateLinks'
 import { RejectedNames } from './RejectedNames'
 
+// Render-side fallback for R2-stored pre-curation reports that don't
+// carry the server-computed `usability` field.
+function deriveUsability(c: ReportData['candidates'][number]): 'usable' | 'considered' {
+  if (c.usability) return c.usability
+  return Object.values(c.domains.tlds).some((s) => s === 'available' || s === 'for_sale')
+    ? 'usable'
+    : 'considered'
+}
+
 const VERIFY_LINKS = [
   {
     label: 'USPTO TESS trademark search (US)',
@@ -124,36 +133,103 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
         </section>
       )}
 
-      <section className="mb-14">
-        <div
-          className="flex items-baseline justify-between mb-3 pb-3"
-          style={{ borderBottom: '1px solid var(--color-border)' }}
+      {(() => {
+        const usable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
+        const considered = report.candidates.filter((c) => deriveUsability(c) === 'considered')
+        return (
+          <>
+            <section className="mb-14">
+              <div
+                className="flex items-baseline justify-between mb-3 pb-3"
+                style={{ borderBottom: '1px solid var(--color-border)' }}
+              >
+                <p
+                  className="mono text-[10px] tracking-widest uppercase"
+                  style={{ color: 'var(--color-text-4)' }}
+                >
+                  Available now — ranked
+                </p>
+                <span className="mono text-[11px] ink-softer">
+                  {usable.length} {usable.length === 1 ? 'candidate' : 'candidates'}
+                </span>
+              </div>
+              <p
+                className="mono text-[10px] leading-relaxed mb-6"
+                style={{ color: 'var(--color-text-4)' }}
+              >
+                Each domain status is cross-checked across DNS, RDAP, and WhoisJSON when available.
+                A dash (—) indicates the source returned no data.
+              </p>
+              {usable.map((c, i) => (
+                <div
+                  key={c.name}
+                  className="reveal-item"
+                  style={{ animationDelay: `${(report.topPicks.length + i + 2) * 100}ms` }}
+                >
+                  <CandidateRow c={c} index={i} />
+                </div>
+              ))}
+              {usable.length === 0 && (
+                <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text-3)' }}>
+                  No candidates with a confidently-available domain in this run. See the &ldquo;Also
+                  considered&rdquo; section below for what we explored.
+                </p>
+              )}
+            </section>
+
+            {considered.length > 0 && (
+              <section className="mb-14">
+                <details className="group">
+                  <summary
+                    className="cursor-pointer mono text-[10px] tracking-widest uppercase pb-3 hover:underline"
+                    style={{
+                      color: 'var(--color-text-4)',
+                      borderBottom: '1px solid var(--color-border)',
+                    }}
+                  >
+                    Also considered ({considered.length}{' '}
+                    {considered.length === 1 ? 'name' : 'names'} with no available domain at this
+                    time)
+                  </summary>
+                  <div className="mt-6">
+                    {considered.map((c, i) => (
+                      <div
+                        key={c.name}
+                        className="reveal-item opacity-70"
+                        style={{
+                          animationDelay: `${(report.topPicks.length + usable.length + i + 2) * 100}ms`,
+                        }}
+                      >
+                        <CandidateRow c={c} index={usable.length + i} />
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              </section>
+            )}
+          </>
+        )
+      })()}
+
+      {report.tightNamespaceNote && (
+        <section
+          className="mb-10 reveal-item"
+          style={{
+            animationDelay: `${(report.topPicks.length + report.candidates.length + 1) * 100}ms`,
+          }}
         >
-          <p
-            className="mono text-[10px] tracking-widest uppercase"
-            style={{ color: 'var(--color-text-4)' }}
+          <aside
+            className="border-l-4 px-4 py-3 text-sm leading-relaxed"
+            style={{
+              borderLeftColor: '#d97706',
+              backgroundColor: '#fef3c7',
+              color: '#5c4a36',
+            }}
           >
-            All candidates — ranked
-          </p>
-          <span className="mono text-[11px] ink-softer">{report.candidates.length} total</span>
-        </div>
-        <p
-          className="mono text-[10px] leading-relaxed mb-6"
-          style={{ color: 'var(--color-text-4)' }}
-        >
-          Each domain status is cross-checked across DNS, RDAP, and WhoisJSON when available. A dash
-          (—) indicates the source returned no data.
-        </p>
-        {report.candidates.map((c, i) => (
-          <div
-            key={c.name}
-            className="reveal-item"
-            style={{ animationDelay: `${(report.topPicks.length + i + 2) * 100}ms` }}
-          >
-            <CandidateRow c={c} index={i} />
-          </div>
-        ))}
-      </section>
+            {report.tightNamespaceNote}
+          </aside>
+        </section>
+      )}
 
       {report.recommendation && (
         <section
