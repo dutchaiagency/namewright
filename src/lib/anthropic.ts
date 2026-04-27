@@ -579,10 +579,21 @@ export function validateGroundedMarks(
   }
 }
 
-function isUnusableCandidate(c: { domains: { tlds: Record<string, string> } }): boolean {
+function isUnusableCandidate(c: {
+  domains: { tlds: Record<string, string> }
+  usability?: 'usable' | 'considered'
+}): boolean {
+  // Prefer the server-computed `usability` when present (set by the curation
+  // step in synthesiseReport, after the trust-but-verify loop). Fall back to
+  // a wider structural check for callers that don't have usability set yet
+  // (R2-stored pre-curation reports re-loaded into validateReportInvariants).
+  if (c.usability !== undefined) return c.usability === 'considered'
   const statuses = Object.values(c.domains.tlds)
   if (statuses.length === 0) return false
-  return statuses.every((s) => TAKEN_STATUSES.has(s))
+  // Wider rule: 'considered' = no TLD is actionable (no 'available' / 'for_sale').
+  // Replaces the old TAKEN_STATUSES check, which excluded 'uncertain' and so
+  // missed mixed taken/uncertain candidates.
+  return !statuses.some((s) => s === 'available' || s === 'for_sale')
 }
 
 // Cross-cutting invariants enforced after per-candidate validation.

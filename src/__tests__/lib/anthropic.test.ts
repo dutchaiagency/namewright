@@ -196,6 +196,44 @@ describe('parseReport', () => {
     expect(Object.keys(tlds)).toEqual(['com', 'io'])
   })
 
+  it('treats a candidate with mixed taken/uncertain TLDs as considered (not just all-taken)', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: 'ok',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+        {
+          name: 'Mixed',
+          style: 'invented',
+          rationale: 'Mixed status.',
+          trademarkRisk: 'low',
+          trademarkNotes: 'ok',
+          domains: { tlds: { com: 'taken', io: 'uncertain' }, alternates: [] },
+        },
+      ],
+      topPicks: [
+        { name: 'Vettaro', reasoning: 'r', nextSteps: 'n' },
+        { name: 'Mixed', reasoning: 'r', nextSteps: 'n' },
+      ],
+    }
+
+    const report = parseReport(input)
+    // 'Mixed' (taken+uncertain) is now considered → bottom of list
+    expect(report.candidates.map((c) => c.name)).toEqual(['Vettaro', 'Mixed'])
+    // 'Mixed' should not be a topPick
+    expect(report.topPicks.map((p) => p.name)).toEqual(['Vettaro'])
+    // Rationale should get the prefix
+    expect(report.candidates[1].rationale).toMatch(/^Domain unavailable/)
+  })
+
   it('auto-fixes missing UNUSABLE_PREFIX on a candidate whose every TLD is taken', () => {
     const input = {
       summary: 's',
