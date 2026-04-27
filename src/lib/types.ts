@@ -49,6 +49,13 @@ export interface Candidate extends CandidateProposal {
   }
   mechanism?: string // e.g., "The hard 'T' and 'K' sounds imply precision..."
   triadLabel?: 'safe' | 'bold' | 'best' | null
+  /**
+   * 'usable' if at least one TLD is 'available' or 'for_sale'; 'considered' otherwise.
+   * Computed server-side after the trust-but-verify loop. Drives the curated-report
+   * rendering split. Optional for backward compat with R2-stored pre-2026-04-27
+   * reports — UI must compute the flag from `domains.tlds` when missing.
+   */
+  usability?: 'usable' | 'considered'
 }
 
 export interface TopPick {
@@ -64,6 +71,13 @@ export interface ReportData {
   recommendation: string
   // NEW Phase 2 Fields
   rejectedCandidates?: RejectedCandidate[]
+  /**
+   * Optional top-of-report note when the brief lands in a contested namespace
+   * (usable count < MIN_USABLE_FOR_HEALTHY_REPORT). Set server-side; rendered
+   * above `recommendation` in distinct visual treatment. Null when the report
+   * has a healthy usable count.
+   */
+  tightNamespaceNote?: string | null
 }
 
 export interface GenerateRequest {
