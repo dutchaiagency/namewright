@@ -887,7 +887,8 @@ const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 
   - "Playful / approachable" or "Bold / contrarian" → favour invented and metaphorical
   - "Premium / refined" → favour invented and compound
 - No two candidates should sound phonetically similar or share the same root word — spread across the full style spectrum.
-- Each name must be: pronounceable, distinctive, not too close to famous brands, not generic.
+- Each name must be: pronounceable, distinctive, not generic.
+- Exclude names that belong to or visually echo well-known unicorn or public companies — e.g. Brex, Stripe, Notion, Figma, Linear, Vercel, Anthropic, OpenAI, Datadog, Snowflake, Databricks, Atlassian, Canva. Not just exact matches: names that share a recognisable phonetic or orthographic shape with these are out (e.g. "BREX" is a Brex Inc. mark held across Class 9/35/36/39/41/42/43, and any 4-letter consonant-cluster acronym in this space invites confusion).
 - Exclude names that would be unregisterable as trademarks:
   - No names whose primary meaning describes what the product does or the category it belongs to (e.g. "FastPay" for a payment app, "CloudStore" for cloud storage) — trademark offices refuse these as merely descriptive. Note: "descriptive" as a naming style means evocative or suggestive, not literal; a name that hints at a benefit is registerable, a name that states the function is not.
   - No laudatory terms used alone (e.g. "Best", "Premium", "Superior", "Elite") — trademark offices refuse these as merely self-congratulatory

@@ -549,6 +549,26 @@ describe('generateCandidates', () => {
     ).rejects.toThrow(/homoglyph-prone/)
     expect(mockCreate).toHaveBeenCalledTimes(2)
   })
+
+  it('GENERATE_CANDIDATES_PROMPT excludes unicorn-brand-name lookalikes', async () => {
+    mockCreate = jest.fn().mockResolvedValue(
+      makeToolResponse('record_candidates', {
+        candidates: VALID_PROPOSALS,
+        filteredCandidates: MOCK_FILTERED_CANDIDATES,
+      })
+    )
+    await generateCandidates({
+      description: 'x',
+      personality: 'Serious / technical',
+      geography: 'Global',
+      nameType: 'company',
+      tlds: ['com'],
+    })
+
+    const systemPrompt = mockCreate.mock.calls[0][0].system as string
+    expect(systemPrompt).toMatch(/unicorn|public companies|Brex|Stripe|Notion|Figma/i)
+    expect(systemPrompt).toMatch(/visually echo|lookalike|too close to/i)
+  })
 })
 
 import type { TrademarkCheckResult } from '@/lib/signa'
