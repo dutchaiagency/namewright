@@ -12,10 +12,11 @@ After the report-quality work (Phases 1 + 2, merged 2026-04-27), the pipeline pr
 
 Reshape the report from **screening** (one ranked list, mixed availability) to **curation** (top section: actionable now; bottom section: also considered).
 
-Two coupled changes:
+Three coupled changes:
 
 1. **Data layer** — broaden generation 8-12 → 16-20 candidates; tag each candidate with a `usability: 'usable' | 'considered'` flag computed server-side after availability checks; surface a `tightNamespaceNote` field when usable count is low.
 2. **Rendering layer** — render `usable` candidates as the primary list, `considered` as a collapsible "Also considered" section. Mirror in PDF (always visible since PDFs can't collapse) and in email (top section only, with a count of considered).
+3. **Citation hygiene** — turn `validateGroundedMarks` from telemetry-only into a mutating step that strips sentences citing trademarks not in the input data. Folded in from review: today's smoke showed the LLM hallucinating registration-number citations like `WO1788611` in `trademarkNotes`, eroding customer trust. Detection already exists; this commits to acting on it.
 
 `topPicks` still selects 3 editorial recommendations, but now strictly from the usable set.
 
@@ -159,6 +160,32 @@ Cost-acceptable at the $19 price point. Latency stays well under the 90-second t
 - **`ReportData.candidates`** stays a single flat array — pre-existing consumers iterating it (filtering, sorting, length checks) keep working. The split is a render-side decision driven by the `usability` flag.
 - **`topPicks`** array shape unchanged. Only the synthesise prompt + invariants enforce new content rules.
 - **Test fixtures** that hand-build a `ReportData` need to include `usability` on each candidate going forward (since it's `required` in the new tool schema). Existing test helpers can default to `'usable'` for fixtures that don't care about the split.
+
+### Citation hygiene (folded in from review)
+
+Today's real-LLM smoke produced 12+ `ungrounded_citation` warns in one report — the LLM cited tokens like `WO1788611`, `WO1861510`, `IP`, `IPAU`, `GAMBRO'` in `trademarkNotes` as if they were marks in the input data when they weren't. `validateGroundedMarks` already detects these but is **telemetry-only**: it logs the warn and ships the bad citation. A customer who looks up `WO1788611` and finds nothing loses trust in the whole report.
+
+This fix has three sub-parts:
+
+| Sub-fix                                         | What                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Where                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| **(1) Tighten the registration-number regex**   | `REG_NUMBER_RE` is currently `^[A-Z]?\d{5,}$` — matches one optional capital letter + digits. Misses two-letter prefixes like `WO1788611` (WIPO Madrid), `EM` (CTM), `GB`, etc. Change to `^[A-Z]{0,3}\d{5,}$` so multi-letter office prefixes are filtered out as registration numbers (not flagged as ungrounded marks).                                                                                                                              | `src/lib/anthropic.ts` (constant near line 390)                    |
+| **(2) Expand stopwords**                        | Add `IP`, `IPAU`, `IPNZ`, `IPSG` to `MARK_CITATION_STOPWORDS`. These are abbreviations for trademark offices, not mark names. Current set has `USPTO`, `EUIPO`, `WIPO`, `IPO` but missed the IP-Australia / IP-NZ family.                                                                                                                                                                                                                               | `src/lib/anthropic.ts` `MARK_CITATION_STOPWORDS` (around line 320) |
+| **(3) Sentence-level strip for residual cases** | `validateGroundedMarks` becomes mutating: when a candidate's `trademarkNotes` cites an ungrounded mark, drop the entire sentence containing it. If all sentences are stripped, replace `trademarkNotes` with a fallback string (`'Trademark search returned no live conflicts in queried offices.'` or similar — pick wording at implementation). Emit `event: 'auto_fix_strip_ungrounded'` log alongside the existing `ungrounded_citation` telemetry. | `src/lib/anthropic.ts` `validateGroundedMarks` (lines ~478-517)    |
+
+Why sentence-level rather than token-level: stripping just `WO1788611` leaves `"Also potential issue with  in WIPO Madrid Protocol filings."` — a broken sentence the customer notices. Stripping the whole sentence cleanly removes the unverified claim while preserving surrounding well-grounded sentences.
+
+This fix runs as part of the same trust-but-verify mutating pass that already handles risk-clamp, domain-status-overwrite, alternate-filtering, and curation-tagging — natural fit, no new pipeline phase.
+
+#### Citation hygiene tests
+
+| Test                                                                                   | Purpose                                       |
+| -------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `extractCitedMarks ignores 2-3 letter prefix registration numbers (WO/EM/GB)`          | Lock the tightened regex.                     |
+| `extractCitedMarks treats IP / IPAU / IPNZ as stopwords`                               | Lock the expanded stopword set.               |
+| `validateGroundedMarks strips sentences containing ungrounded marks`                   | Behaviour change: telemetry → mutation.       |
+| `validateGroundedMarks falls back to a generic string when ALL sentences are stripped` | Edge case: don't ship empty `trademarkNotes`. |
+| `validateGroundedMarks leaves grounded sentences untouched`                            | No collateral damage.                         |
 
 ### Empirical basis
 
