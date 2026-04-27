@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "jest",
-    "prepare": "husky"
+    "prepare": "husky",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.90.0",
