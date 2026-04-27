@@ -1755,7 +1755,10 @@ describe('validateEtymologyClaims', () => {
     )
     validateEtymologyClaims(report)
 
-    expect(report.candidates[0].rationale).toMatch(/established.*given name|naming tradition/i)
+    // Anchored assertions on two specific phrases — both must drift simultaneously
+    // for the test to silently pass when the softening note has been mangled.
+    expect(report.candidates[0].rationale).toContain('established given name')
+    expect(report.candidates[0].rationale).toContain('higher refusal rates')
     const calls = warnSpy.mock.calls.filter((c) => c[0]?.event === 'name_etymology_mismatch')
     expect(calls).toHaveLength(1)
     expect(calls[0][0].name).toBe('Sigfred')
@@ -1784,7 +1787,8 @@ describe('validateEtymologyClaims', () => {
     ]) {
       const report = makeReport('Marcus', phrase)
       validateEtymologyClaims(report)
-      expect(report.candidates[0].rationale).toMatch(/established.*given name|naming tradition/i)
+      expect(report.candidates[0].rationale).toContain('established given name')
+      expect(report.candidates[0].rationale).toContain('higher refusal rates')
     }
   })
 })

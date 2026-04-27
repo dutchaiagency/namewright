@@ -584,9 +584,14 @@ export function validateGroundedMarks(
 // they're actually established. Lowercased for case-insensitive match.
 //
 // Sources: Behind the Name (popularity-ranked names by tradition), Norse +
-// Germanic + Latin + Greek + Sanskrit + Arabic + Slavic given names. Add
-// to this list as new mismatches show up in the name_etymology_mismatch
-// telemetry.
+// Germanic + Latin + Greek + Sanskrit + Arabic + Slavic given names.
+// Multiple spellings of the same name (Sigfred / Sigfrid / Siegfried) are
+// enumerated explicitly since lookup is a Set.has against the literal
+// candidate string.
+//
+// Last reviewed: 2026-04. Review quarterly against name_etymology_mismatch
+// telemetry — add names the LLM is mis-classifying; trim names that don't
+// fire.
 const KNOWN_GIVEN_NAMES = new Set([
   // Norse / Germanic / Old English
   'sigfred',
