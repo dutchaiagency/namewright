@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import Anthropic from '@anthropic-ai/sdk'
-import type { ReportData, GenerateRequest, CandidateProposal } from './types'
+import type { ReportData, GenerateRequest, CandidateProposal, DomainStatus } from './types'
 import {
   checkAllTrademarks,
   TRADEMARK_UNAVAILABLE_NOTES,
@@ -313,6 +313,22 @@ function validateCandidateBase(c: unknown, i: number): void {
 // validator below enforces it — keeping these strings in sync.
 const UNUSABLE_PREFIX = 'Domain unavailable — naming inspiration only.'
 const TAKEN_STATUSES = new Set(['taken', 'likely taken'])
+
+// Curation: a candidate is 'usable' if at least one TLD is actionable today.
+// 'available' = free to register; 'for_sale' = buyable on a marketplace.
+// 'uncertain' is excluded — we couldn't verify, so we won't promise.
+const ACTIONABLE_TLD_STATUSES = new Set<DomainStatus>(['available', 'for_sale'])
+
+// Threshold for surfacing the tightNamespaceNote. Gut-set at 6 — observe the
+// 'curation_computed' log distribution in production and tune later.
+const MIN_USABLE_FOR_HEALTHY_REPORT = 6
+
+// Server-set, fixed copy. Why fixed (not LLM-generated): the server has the
+// verified availability data; the LLM doesn't have ground truth at synthesise
+// time. Same wording every time builds customer trust ('when you see this
+// banner, this is what it means'). One string to translate when we localise.
+const TIGHT_NAMESPACE_NOTE_COPY =
+  'This category is in a contested namespace — most short, available .com domains in this space are already registered. The strongest candidates above are paired with .io / .co or with marketplace-listed .com options. If a clean .com is essential to your brand, the names in "Also considered" below show what we explored — slightly longer or less-common names tend to surface free .coms in tight spaces.'
 
 // Uppercase tokens that commonly appear in trademarkNotes but aren't mark
 // names — excluded from the grounding check so we don't false-positive on
@@ -1413,12 +1429,39 @@ Produce the final brand name report as JSON.`
         }
       })
     )
+    // Server-side curation: classify each candidate based on the now-
+    // server-authoritative TLD statuses. Overwrites whatever the LLM emitted
+    // for `usability` (defence-in-depth, same pattern as the risk and
+    // TLD-status clamps above). Sets `tightNamespaceNote` based on the
+    // resulting usable count.
+    for (const c of report.candidates) {
+      const hasActionableTld = Object.values(c.domains.tlds).some((s) =>
+        ACTIONABLE_TLD_STATUSES.has(s as DomainStatus)
+      )
+      c.usability = hasActionableTld ? 'usable' : 'considered'
+    }
+    const usableCount = report.candidates.filter((c) => c.usability === 'usable').length
+    report.tightNamespaceNote =
+      usableCount < MIN_USABLE_FOR_HEALTHY_REPORT ? TIGHT_NAMESPACE_NOTE_COPY : null
+    logger.info(
+      {
+        requestId: opts.requestId,
+        total: report.candidates.length,
+        usable: usableCount,
+        considered: report.candidates.length - usableCount,
+        tightNamespace: report.tightNamespaceNote !== null,
+        event: 'curation_computed',
+      },
+      'curated report split: usable vs considered'
+    )
+
     // Cross-cutting invariants run here, AFTER the trust-but-verify loop
-    // has settled the final domain statuses. parseReport was invoked with
+    // has settled the final domain statuses AND the curation step has set
+    // each candidate's `usability`. parseReport was invoked with
     // skipInvariants=true so we own this single pass — that way unusable
-    // detection (every-TLD-taken), the prefix prepend, ranking partition,
-    // and topPicks filter all see the server-authoritative values, not
-    // the LLM's pre-overwrite ones.
+    // detection (now driven by usability='considered'), the prefix prepend,
+    // ranking partition, and topPicks filter all see the server-
+    // authoritative values, not the LLM's pre-overwrite ones.
     validateReportInvariants(report)
     // Grounding check — log warn for any cited mark in trademarkNotes that
     // doesn't appear in the verified input conflicts. Telemetry-only for now;

@@ -989,6 +989,234 @@ describe('synthesiseReport', () => {
     // ...AND topPicks should NOT contain Sleepyfox now.
     expect(report.topPicks.map((p) => p.name)).not.toContain('Sleepyfox')
   })
+
+  it('tags each candidate with usability based on verified TLD statuses', async () => {
+    const verified = [
+      {
+        name: 'Alpha',
+        style: 'invented' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Alpha',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'available' as const, io: 'taken' as const }, alternates: [] },
+      },
+      {
+        name: 'Beta',
+        style: 'invented' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Beta',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'taken' as const, io: 'taken' as const }, alternates: [] },
+      },
+    ]
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Alpha',
+            style: 'invented',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'available', io: 'taken' }, alternates: [] },
+            usability: 'considered',
+          },
+          {
+            name: 'Beta',
+            style: 'invented',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'taken', io: 'taken' }, alternates: [] },
+            usability: 'usable',
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    // Server overwrites whatever the LLM emitted, based on the verified TLDs:
+    expect(report.candidates.find((c) => c.name === 'Alpha')?.usability).toBe('usable') // .com is 'available'
+    expect(report.candidates.find((c) => c.name === 'Beta')?.usability).toBe('considered') // both taken
+  })
+
+  it('treats for_sale as usable', async () => {
+    const verified = [
+      {
+        name: 'Markfront',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Markfront',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'for_sale' as const, io: 'taken' as const }, alternates: [] },
+      },
+    ]
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Markfront',
+            style: 'compound',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'for_sale', io: 'taken' }, alternates: [] },
+            usability: 'usable',
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].usability).toBe('usable')
+  })
+
+  it('sets tightNamespaceNote when fewer than 6 candidates are usable', async () => {
+    const verified = Array.from({ length: 12 }, (_, i) => ({
+      name: `C${i}`,
+      style: 'invented' as const,
+      rationale: 'r.',
+      trademark: {
+        candidateName: `C${i}`,
+        risk: 'low' as const,
+        notes: '.',
+        sources: [],
+        conflicts: [],
+      },
+      domains: {
+        tlds:
+          i < 5
+            ? { com: 'available' as const, io: 'taken' as const }
+            : { com: 'taken' as const, io: 'taken' as const },
+        alternates: [],
+      },
+    }))
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: verified.map((v) => ({
+          name: v.name,
+          style: 'invented',
+          rationale: 'r.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: v.domains,
+          usability: 'usable',
+        })),
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.tightNamespaceNote).toMatch(/contested namespace/)
+  })
+
+  it('sets tightNamespaceNote to null when 6 or more candidates are usable', async () => {
+    const verified = Array.from({ length: 12 }, (_, i) => ({
+      name: `C${i}`,
+      style: 'invented' as const,
+      rationale: 'r.',
+      trademark: {
+        candidateName: `C${i}`,
+        risk: 'low' as const,
+        notes: '.',
+        sources: [],
+        conflicts: [],
+      },
+      domains: {
+        tlds:
+          i < 6
+            ? { com: 'available' as const, io: 'taken' as const }
+            : { com: 'taken' as const, io: 'taken' as const },
+        alternates: [],
+      },
+    }))
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: verified.map((v) => ({
+          name: v.name,
+          style: 'invented',
+          rationale: 'r.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: v.domains,
+          usability: 'usable',
+        })),
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.tightNamespaceNote).toBeNull()
+  })
 })
 
 jest.mock('@/lib/signa', () => ({
