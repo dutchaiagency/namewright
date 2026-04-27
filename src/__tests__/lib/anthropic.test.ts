@@ -32,6 +32,7 @@ import {
   extractCitedMarks,
   validateGroundedMarks,
   validateStyleDistribution,
+  validateEtymologyClaims,
 } from '@/lib/anthropic'
 import type { ReportData } from '@/lib/types'
 import logger from '@/lib/logger'
@@ -1713,6 +1714,78 @@ describe('validateGroundedMarks', () => {
     expect(report.candidates[0].trademarkNotes).toBe(
       'Active conflicts: BREX, USPTO. No other live marks.'
     )
+  })
+})
+
+describe('validateEtymologyClaims', () => {
+  let warnSpy: jest.SpyInstance
+
+  beforeEach(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const logger = require('@/lib/logger').default
+    warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warnSpy.mockRestore()
+  })
+
+  function makeReport(name: string, rationale: string): ReportData {
+    return {
+      summary: 'x',
+      candidates: [
+        {
+          name,
+          style: 'invented',
+          rationale,
+          trademarkRisk: 'low',
+          trademarkNotes: 'No conflicts.',
+          domains: { tlds: { com: 'available' }, alternates: [] },
+        },
+      ],
+      topPicks: [{ name, reasoning: 'r', nextSteps: 's' }],
+      recommendation: 'x',
+    }
+  }
+
+  it('softens a "coined word" claim when the name is a known given name', () => {
+    const report = makeReport(
+      'Sigfred',
+      'A coined word that subtly references trademark signal and Germanic peace.'
+    )
+    validateEtymologyClaims(report)
+
+    expect(report.candidates[0].rationale).toMatch(/established.*given name|naming tradition/i)
+    const calls = warnSpy.mock.calls.filter((c) => c[0]?.event === 'name_etymology_mismatch')
+    expect(calls).toHaveLength(1)
+    expect(calls[0][0].name).toBe('Sigfred')
+  })
+
+  it('does not soften when the rationale does not claim coined/invented', () => {
+    const report = makeReport('Sigfred', 'A short, memorable two-syllable Nordic feel.')
+    const before = report.candidates[0].rationale
+    validateEtymologyClaims(report)
+    expect(report.candidates[0].rationale).toBe(before)
+  })
+
+  it('does not soften when the name is not in the dictionary', () => {
+    const report = makeReport('Zqfwxvtbrx', 'A fully coined word with no established meaning.')
+    const before = report.candidates[0].rationale
+    validateEtymologyClaims(report)
+    expect(report.candidates[0].rationale).toBe(before)
+  })
+
+  it('matches "fully invented" / "purely coined" / "fully coined" / "invented term" patterns', () => {
+    for (const phrase of [
+      'A fully invented word with no roots.',
+      'Purely coined for distinctiveness.',
+      'Fully coined and orthographically distinct.',
+      'An invented term with no recognisable roots.',
+    ]) {
+      const report = makeReport('Marcus', phrase)
+      validateEtymologyClaims(report)
+      expect(report.candidates[0].rationale).toMatch(/established.*given name|naming tradition/i)
+    }
   })
 })
 
