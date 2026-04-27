@@ -1138,12 +1138,12 @@ Produce the final brand name report as JSON.`
       () =>
         client().messages.create({
           model: SONNET_MODEL,
-          // Phase 2 fields (scores, mechanism, triadLabel) plus typical
-          // 8–12 candidates with verbose rationale push past 6000 — the
-          // tool call truncates mid-JSON and parseReport then throws
-          // 'Missing recommendation'. 12000 leaves headroom without
-          // changing latency materially.
-          max_tokens: 12000,
+          // Sized for 16-20 candidates × Phase 2 fields (scores, mechanism,
+          // triadLabel) + the curated-report's new usability field +
+          // tightNamespaceNote. 12000 worked for 12 candidates after the
+          // 6000->12000 bump in PR #2; 16000 leaves comparable headroom at
+          // the new candidate count.
+          max_tokens: 16000,
           system: SYNTHESISE_REPORT_PROMPT,
           messages: [{ role: 'user', content: userMessage }],
           tools: [
