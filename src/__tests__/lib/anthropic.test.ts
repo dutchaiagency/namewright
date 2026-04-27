@@ -52,13 +52,13 @@ const VALID_REPORT: ReportData = {
   recommendation: 'Go with TestBrand',
 }
 
-const MOCK_PROPOSALS = Array.from({ length: 8 }, (_, i) => ({
+const MOCK_PROPOSALS = Array.from({ length: 10 }, (_, i) => ({
   name: `Brand${i}`,
   style: 'invented' as const,
   rationale: 'Good rationale.',
 }))
 
-const VALID_PROPOSALS = Array.from({ length: 8 }, (_, i) => ({
+const VALID_PROPOSALS = Array.from({ length: 10 }, (_, i) => ({
   name: `Brand${i}`,
   style: 'invented' as const,
   rationale: 'Strategic rationale here.',
@@ -196,6 +196,44 @@ describe('parseReport', () => {
     expect(Object.keys(tlds)).toEqual(['com', 'io'])
   })
 
+  it('treats a candidate with mixed taken/uncertain TLDs as considered (not just all-taken)', () => {
+    const input = {
+      summary: 's',
+      recommendation: 'r',
+      rejectedCandidates: [],
+      candidates: [
+        {
+          name: 'Vettaro',
+          style: 'invented',
+          rationale: 'Usable.',
+          trademarkRisk: 'low',
+          trademarkNotes: 'ok',
+          domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+        },
+        {
+          name: 'Mixed',
+          style: 'invented',
+          rationale: 'Mixed status.',
+          trademarkRisk: 'low',
+          trademarkNotes: 'ok',
+          domains: { tlds: { com: 'taken', io: 'uncertain' }, alternates: [] },
+        },
+      ],
+      topPicks: [
+        { name: 'Vettaro', reasoning: 'r', nextSteps: 'n' },
+        { name: 'Mixed', reasoning: 'r', nextSteps: 'n' },
+      ],
+    }
+
+    const report = parseReport(input)
+    // 'Mixed' (taken+uncertain) is now considered → bottom of list
+    expect(report.candidates.map((c) => c.name)).toEqual(['Vettaro', 'Mixed'])
+    // 'Mixed' should not be a topPick
+    expect(report.topPicks.map((p) => p.name)).toEqual(['Vettaro'])
+    // Rationale should get the prefix
+    expect(report.candidates[1].rationale).toMatch(/^Domain unavailable/)
+  })
+
   it('auto-fixes missing UNUSABLE_PREFIX on a candidate whose every TLD is taken', () => {
     const input = {
       summary: 's',
@@ -296,13 +334,23 @@ describe('parseReport', () => {
 describe('parseProposals', () => {
   it('parses a valid JSON array', () => {
     const result = parseProposals(VALID_PROPOSALS)
-    expect(result).toHaveLength(8)
+    expect(result).toHaveLength(10)
     expect(result[0].name).toBe('Brand0')
     expect(result[0].style).toBe('invented')
   })
-  it('throws when fewer than 5 candidates returned', () => {
+  it('throws when fewer than 10 candidates returned', () => {
     const tooFew = VALID_PROPOSALS.slice(0, 3)
     expect(() => parseProposals(tooFew)).toThrow('Too few candidates: 3')
+  })
+
+  it('rejects 9 candidates with a clear error', () => {
+    const nine = VALID_PROPOSALS.slice(0, 9)
+    expect(() => parseProposals(nine)).toThrow(/Too few candidates: 9/)
+  })
+
+  it('accepts exactly 10 candidates', () => {
+    const ten = VALID_PROPOSALS.slice(0, 10)
+    expect(() => parseProposals(ten)).not.toThrow()
   })
 
   it('throws when no array found', () => {
@@ -331,7 +379,7 @@ describe('generateCandidates', () => {
       nameType: 'company',
     })
 
-    expect(result.proposals).toHaveLength(8)
+    expect(result.proposals).toHaveLength(10)
     expect(result.filteredCandidates).toHaveLength(3)
     expect(result.proposals[0].name).toBe('Brand0')
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-4-6' }))
@@ -396,7 +444,7 @@ describe('generateCandidates', () => {
       nameType: 'company',
     })
 
-    expect(result.proposals).toHaveLength(8)
+    expect(result.proposals).toHaveLength(10)
     expect(mockCreate).toHaveBeenCalledTimes(2)
   })
 
@@ -429,7 +477,7 @@ describe('generateCandidates', () => {
       nameType: 'company',
     })
 
-    expect(result.proposals).toHaveLength(8)
+    expect(result.proposals).toHaveLength(10)
     expect(mockCreate).toHaveBeenCalledTimes(2)
     // Confirm the retry carried the ASCII caveat in the user message
     const retryCall = mockCreate.mock.calls[1][0]
@@ -519,7 +567,7 @@ const MOCK_DOMAINS: DomainAvailability = {
   alternates: [],
 }
 
-const VERIFIED = Array.from({ length: 8 }, (_, i) => ({
+const VERIFIED = Array.from({ length: 10 }, (_, i) => ({
   name: `Brand${i}`,
   style: 'invented' as const,
   rationale: 'Good rationale.',
@@ -564,7 +612,7 @@ describe('synthesiseReport', () => {
       VERIFIED
     )
 
-    expect(result.candidates).toHaveLength(8)
+    expect(result.candidates).toHaveLength(10)
     expect(result.topPicks).toHaveLength(3)
     expect(result.summary).toBe('A SaaS tool for developers.')
   })
@@ -979,6 +1027,234 @@ describe('synthesiseReport', () => {
     // ...AND topPicks should NOT contain Sleepyfox now.
     expect(report.topPicks.map((p) => p.name)).not.toContain('Sleepyfox')
   })
+
+  it('tags each candidate with usability based on verified TLD statuses', async () => {
+    const verified = [
+      {
+        name: 'Alpha',
+        style: 'invented' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Alpha',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'available' as const, io: 'taken' as const }, alternates: [] },
+      },
+      {
+        name: 'Beta',
+        style: 'invented' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Beta',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'taken' as const, io: 'taken' as const }, alternates: [] },
+      },
+    ]
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Alpha',
+            style: 'invented',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'available', io: 'taken' }, alternates: [] },
+            usability: 'considered',
+          },
+          {
+            name: 'Beta',
+            style: 'invented',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'taken', io: 'taken' }, alternates: [] },
+            usability: 'usable',
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    // Server overwrites whatever the LLM emitted, based on the verified TLDs:
+    expect(report.candidates.find((c) => c.name === 'Alpha')?.usability).toBe('usable') // .com is 'available'
+    expect(report.candidates.find((c) => c.name === 'Beta')?.usability).toBe('considered') // both taken
+  })
+
+  it('treats for_sale as usable', async () => {
+    const verified = [
+      {
+        name: 'Markfront',
+        style: 'compound' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: 'Markfront',
+          risk: 'low' as const,
+          notes: '.',
+          sources: [],
+          conflicts: [],
+        },
+        domains: { tlds: { com: 'for_sale' as const, io: 'taken' as const }, alternates: [] },
+      },
+    ]
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [
+          {
+            name: 'Markfront',
+            style: 'compound',
+            rationale: 'r.',
+            trademarkRisk: 'low',
+            trademarkNotes: '.',
+            domains: { tlds: { com: 'for_sale', io: 'taken' }, alternates: [] },
+            usability: 'usable',
+          },
+        ],
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.candidates[0].usability).toBe('usable')
+  })
+
+  it('sets tightNamespaceNote when fewer than 6 candidates are usable', async () => {
+    const verified = Array.from({ length: 12 }, (_, i) => ({
+      name: `C${i}`,
+      style: 'invented' as const,
+      rationale: 'r.',
+      trademark: {
+        candidateName: `C${i}`,
+        risk: 'low' as const,
+        notes: '.',
+        sources: [],
+        conflicts: [],
+      },
+      domains: {
+        tlds:
+          i < 5
+            ? { com: 'available' as const, io: 'taken' as const }
+            : { com: 'taken' as const, io: 'taken' as const },
+        alternates: [],
+      },
+    }))
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: verified.map((v) => ({
+          name: v.name,
+          style: 'invented',
+          rationale: 'r.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: v.domains,
+          usability: 'usable',
+        })),
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.tightNamespaceNote).toMatch(/contested namespace/)
+  })
+
+  it('sets tightNamespaceNote to null when 6 or more candidates are usable', async () => {
+    const verified = Array.from({ length: 12 }, (_, i) => ({
+      name: `C${i}`,
+      style: 'invented' as const,
+      rationale: 'r.',
+      trademark: {
+        candidateName: `C${i}`,
+        risk: 'low' as const,
+        notes: '.',
+        sources: [],
+        conflicts: [],
+      },
+      domains: {
+        tlds:
+          i < 6
+            ? { com: 'available' as const, io: 'taken' as const }
+            : { com: 'taken' as const, io: 'taken' as const },
+        alternates: [],
+      },
+    }))
+    mockCreate.mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: verified.map((v) => ({
+          name: v.name,
+          style: 'invented',
+          rationale: 'r.',
+          trademarkRisk: 'low',
+          trademarkNotes: '.',
+          domains: v.domains,
+          usability: 'usable',
+        })),
+        topPicks: [],
+      })
+    )
+
+    const report = await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Australia / APAC',
+        nameType: 'company',
+        tlds: ['com', 'io'],
+      },
+      verified
+    )
+
+    expect(report.tightNamespaceNote).toBeNull()
+  })
 })
 
 jest.mock('@/lib/signa', () => ({
@@ -1052,7 +1328,7 @@ describe('generateReport orchestrator', () => {
     expect(checkAllTrademarks).toHaveBeenCalledWith(MOCK_PROPOSALS, 42, 'Global')
     expect(checkAllDomains).toHaveBeenCalledWith(MOCK_PROPOSALS, ['com', 'io', 'co'])
     expect(mockCreate).toHaveBeenCalledTimes(3)
-    expect(result.candidates).toHaveLength(8)
+    expect(result.candidates).toHaveLength(10)
   })
 
   it('passes the inferred Nice class to the trademark check', async () => {
@@ -1202,6 +1478,27 @@ describe('extractCitedMarks', () => {
     const cited = extractCitedMarks(notes)
     expect(cited.filter((m) => m === 'CADENCE')).toHaveLength(1)
   })
+
+  it('ignores 2-letter prefix registration numbers (WO Madrid)', () => {
+    const result = extractCitedMarks('Conflict with WO1788611 in WIPO records.')
+    expect(result).not.toContain('WO1788611')
+  })
+
+  it('ignores 3-letter prefix registration numbers (EUTM, BX)', () => {
+    const result = extractCitedMarks('Nearby EUTM01876543 and BX9876543 found.')
+    expect(result).not.toContain('EUTM01876543')
+    expect(result).not.toContain('BX9876543')
+  })
+
+  it('treats IP / IPAU / IPNZ / IPSG as stopwords (office abbreviations)', () => {
+    const result = extractCitedMarks(
+      'Filing in IP Australia (IPAU) and IP New Zealand (IPNZ) and IP Singapore (IPSG).'
+    )
+    expect(result).not.toContain('IP')
+    expect(result).not.toContain('IPAU')
+    expect(result).not.toContain('IPNZ')
+    expect(result).not.toContain('IPSG')
+  })
 })
 
 describe('validateGroundedMarks', () => {
@@ -1309,6 +1606,41 @@ describe('validateGroundedMarks', () => {
     validateGroundedMarks(report, verified)
     const ungroundedCalls = warnSpy.mock.calls.filter((c) => c[0]?.event === 'ungrounded_citation')
     expect(ungroundedCalls).toHaveLength(0)
+  })
+
+  it('strips a sentence containing an ungrounded mark citation', () => {
+    const report = makeReport(
+      'No live conflicts found in queried offices. Also potential issue with HALLUCINATEDMARK in WIPO Madrid.'
+    )
+    const verified = makeVerified([])
+
+    validateGroundedMarks(report, verified)
+
+    expect(report.candidates[0].trademarkNotes).toBe('No live conflicts found in queried offices.')
+  })
+
+  it('replaces fully-stripped trademarkNotes with a fallback string', () => {
+    const report = makeReport(
+      'Conflict with HALLUCONE blocks filing. Nearby HALLUCTWO also flagged.'
+    )
+    const verified = makeVerified([])
+
+    validateGroundedMarks(report, verified)
+
+    expect(report.candidates[0].trademarkNotes).toBe(
+      'Trademark search returned no live conflicts in queried offices.'
+    )
+  })
+
+  it('leaves grounded sentences untouched', () => {
+    const report = makeReport('Active conflicts: BREX, USPTO. No other live marks.')
+    const verified = makeVerified(['BREX'])
+
+    validateGroundedMarks(report, verified)
+
+    expect(report.candidates[0].trademarkNotes).toBe(
+      'Active conflicts: BREX, USPTO. No other live marks.'
+    )
   })
 })
 

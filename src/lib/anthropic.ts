@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import Anthropic from '@anthropic-ai/sdk'
-import type { ReportData, GenerateRequest, CandidateProposal } from './types'
+import type { ReportData, GenerateRequest, CandidateProposal, DomainStatus } from './types'
 import {
   checkAllTrademarks,
   TRADEMARK_UNAVAILABLE_NOTES,
@@ -314,6 +314,22 @@ function validateCandidateBase(c: unknown, i: number): void {
 const UNUSABLE_PREFIX = 'Domain unavailable — naming inspiration only.'
 const TAKEN_STATUSES = new Set(['taken', 'likely taken'])
 
+// Curation: a candidate is 'usable' if at least one TLD is actionable today.
+// 'available' = free to register; 'for_sale' = buyable on a marketplace.
+// 'uncertain' is excluded — we couldn't verify, so we won't promise.
+const ACTIONABLE_TLD_STATUSES = new Set<DomainStatus>(['available', 'for_sale'])
+
+// Threshold for surfacing the tightNamespaceNote. Gut-set at 6 — observe the
+// 'curation_computed' log distribution in production and tune later.
+const MIN_USABLE_FOR_HEALTHY_REPORT = 6
+
+// Server-set, fixed copy. Why fixed (not LLM-generated): the server has the
+// verified availability data; the LLM doesn't have ground truth at synthesise
+// time. Same wording every time builds customer trust ('when you see this
+// banner, this is what it means'). One string to translate when we localise.
+const TIGHT_NAMESPACE_NOTE_COPY =
+  'This category is in a contested namespace — most short, available .com domains in this space are already registered. The strongest candidates above are paired with .io / .co or with marketplace-listed .com options. If a clean .com is essential to your brand, the names in "Also considered" below show what we explored — slightly longer or less-common names tend to surface free .coms in tight spaces.'
+
 // Uppercase tokens that commonly appear in trademarkNotes but aren't mark
 // names — excluded from the grounding check so we don't false-positive on
 // registry/structural vocabulary.
@@ -322,6 +338,10 @@ const MARK_CITATION_STOPWORDS = new Set([
   'EUIPO',
   'WIPO',
   'IPO',
+  'IP',
+  'IPAU',
+  'IPNZ',
+  'IPSG',
   'CLASS',
   'LIVE',
   'DEAD',
@@ -385,9 +405,12 @@ const MARK_CITATION_STOPWORDS = new Set([
 ])
 
 // Matches tokens that look like trademark registration numbers, not mark
-// names. Examples: EUIPO "W01234567" or "019187046"; USPTO "3474135".
-// Citations to these are references to record IDs, not brand names.
-const REG_NUMBER_RE = /^[A-Z]?\d{5,}$/
+// names. Examples: USPTO "3474135"; EUIPO "W01234567" / "019187046";
+// WIPO Madrid "WO1788611"; CTM "EM12345"; UK "UK00003456789";
+// EUTM "EUTM01876543". Up to 4-letter office prefix + 5+ digits — covers
+// all major-jurisdiction formats observed during the 2026-04-27 LLM smoke
+// run. Citations to these are references to record IDs, not brand names.
+const REG_NUMBER_RE = /^[A-Z]{0,4}\d{5,}$/
 
 // Extracts ALL-CAPS token sequences from trademarkNotes that look like mark
 // citations (distinct from vocabulary words excluded above). Used by the
@@ -469,12 +492,36 @@ export function validateStyleDistribution(
   }
 }
 
+// Replacement for trademarkNotes when every sentence cited an ungrounded
+// mark and got stripped. Conservative phrasing that doesn't claim
+// 'definitely safe' — just states what the search returned.
+const TRADEMARK_NOTES_FALLBACK = 'Trademark search returned no live conflicts in queried offices.'
+
+// Splits text into sentences on terminal punctuation followed by whitespace,
+// keeping the punctuation attached to the preceding sentence. Lookbehind
+// matches `.`, `!`, or `?` followed by a whitespace boundary.
+function splitSentences(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+/)
+}
+
+function stripUngroundedSentences(notes: string, ungrounded: Set<string>): string {
+  if (ungrounded.size === 0) return notes
+  const sentences = splitSentences(notes)
+  const kept = sentences.filter((sentence) => {
+    const upperSentence = sentence.toUpperCase()
+    return ![...ungrounded].some((mark) => upperSentence.includes(mark.toUpperCase()))
+  })
+  if (kept.length === 0) return TRADEMARK_NOTES_FALLBACK
+  return kept.join(' ').trim()
+}
+
 // Verifies that every mark cited in a candidate's trademarkNotes substring-
-// matches an actual mark from the input conflicts array. Hallucinated
-// citations (LLM invents "QUORUM ANALYTICS" when no such mark was in the
-// input) get a warn log for telemetry. We don't strip or throw yet — this
-// is a soft-detection phase to measure hallucination rate in prod before
-// escalating enforcement.
+// matches an actual mark from the input conflicts array. When citations are
+// ungrounded (LLM invents "WO1788611" when no such mark was in the input),
+// the entire sentence containing the citation is stripped from
+// trademarkNotes; if every sentence is stripped, the field is replaced with
+// TRADEMARK_NOTES_FALLBACK. Telemetry preserved via ungrounded_citation
+// (per-mark) + auto_fix_strip_ungrounded (per-candidate) warn events.
 export function validateGroundedMarks(
   report: ReportData,
   verified: Array<{
@@ -499,9 +546,11 @@ export function validateGroundedMarks(
   for (const c of report.candidates) {
     const ground = groundTruthByName.get(c.name) ?? [c.name.toUpperCase()]
     const cited = extractCitedMarks(c.trademarkNotes)
+    const ungrounded = new Set<string>()
     for (const mark of cited) {
       const grounded = ground.some((g) => g.includes(mark) || mark.includes(g))
       if (!grounded) {
+        ungrounded.add(mark)
         logger.warn(
           {
             candidate: c.name,
@@ -513,13 +562,38 @@ export function validateGroundedMarks(
         )
       }
     }
+    if (ungrounded.size > 0) {
+      const before = c.trademarkNotes
+      c.trademarkNotes = stripUngroundedSentences(c.trademarkNotes, ungrounded)
+      logger.warn(
+        {
+          candidate: c.name,
+          ungroundedCount: ungrounded.size,
+          beforeLength: before.length,
+          afterLength: c.trademarkNotes.length,
+          event: 'auto_fix_strip_ungrounded',
+        },
+        'stripped sentences citing ungrounded marks from trademarkNotes'
+      )
+    }
   }
 }
 
-function isUnusableCandidate(c: { domains: { tlds: Record<string, string> } }): boolean {
+function isUnusableCandidate(c: {
+  domains: { tlds: Record<string, string> }
+  usability?: 'usable' | 'considered'
+}): boolean {
+  // Prefer the server-computed `usability` when present (set by the curation
+  // step in synthesiseReport, after the trust-but-verify loop). Fall back to
+  // a wider structural check for callers that don't have usability set yet
+  // (R2-stored pre-curation reports re-loaded into validateReportInvariants).
+  if (c.usability !== undefined) return c.usability === 'considered'
   const statuses = Object.values(c.domains.tlds)
   if (statuses.length === 0) return false
-  return statuses.every((s) => TAKEN_STATUSES.has(s))
+  // Wider rule: 'considered' = no TLD is actionable (no 'available' / 'for_sale').
+  // Replaces the old TAKEN_STATUSES check, which excluded 'uncertain' and so
+  // missed mixed taken/uncertain candidates.
+  return !statuses.some((s) => s === 'available' || s === 'for_sale')
 }
 
 // Cross-cutting invariants enforced after per-candidate validation.
@@ -726,7 +800,10 @@ export function parseReport(parsed: unknown, opts: { skipInvariants?: boolean } 
 
 export function parseProposals(parsed: unknown): CandidateProposal[] {
   if (!Array.isArray(parsed)) throw new Error('Response is not an array')
-  if (parsed.length < 5) throw new Error(`Too few candidates: ${parsed.length}`)
+  // Hard floor matched to the soft minItems target (16-20) with ±37% headroom.
+  // A 9-candidate response when we asked for 16-20 is a meaningful LLM failure
+  // that should fail loud rather than silently produce a degraded report.
+  if (parsed.length < 10) throw new Error(`Too few candidates: ${parsed.length}`)
 
   for (const [i, c] of (parsed as unknown[]).entries()) {
     validateCandidateBase(c, i)
@@ -800,7 +877,7 @@ export async function inferNiceClass(
   }
 }
 
-const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 8-12 brand name candidates for the product described.
+const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 16-20 brand name candidates for the product described.
 
 # Instructions
 - Prefer single-word names. Use a multi-word name only when no single word can capture the concept.
@@ -821,13 +898,13 @@ const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 
   - Product names are evaluated within their goods/services class — a product name can coexist with an identical mark in an unrelated class. Phrase rationale and risk framing accordingly.
 - Treat the constraints field as hard requirements. Every candidate must satisfy them (e.g. "max 6 characters" eliminates any name longer than 6 characters; "no acronyms" eliminates the acronym style entirely). If a constraint is contradictory or impossible, do not attempt it — instead generate the best candidates you can and note the conflict in the rationale of affected names.
 - For each candidate write 2-3 sentences of strategic rationale explaining why it fits.
-- TRACK REJECTIONS: Keep track of 3-5 names that you generated but rejected (e.g. too descriptive, too generic, or high trademark risk in your internal model). You will return these separately as "filteredCandidates".
+- TRACK REJECTIONS: Keep track of 5-8 names that you generated but rejected (e.g. too descriptive, too generic, or high trademark risk in your internal model). You will return these separately as "filteredCandidates".
 
 # Output
 Call the record_candidates tool to output your answer.
 Valid values for "style": "descriptive", "invented", "metaphorical", "acronym", "compound".
 
-Return 8-12 items. No trademark or domain data — that is handled separately.`
+Return 16-20 items. No trademark or domain data — that is handled separately.`
 
 // Detects errors thrown by the homoglyph validator so we can retry the LLM
 // call with a stricter ASCII caveat rather than failing the whole pipeline.
@@ -886,8 +963,8 @@ Generate brand name candidates as a JSON array.`
                     },
                     required: ['name', 'style', 'rationale'],
                   },
-                  minItems: 8,
-                  maxItems: 12,
+                  minItems: 16,
+                  maxItems: 20,
                 },
                 filteredCandidates: {
                   type: 'array',
@@ -903,8 +980,8 @@ Generate brand name candidates as a JSON array.`
                     },
                     required: ['name', 'reason'],
                   },
-                  minItems: 3,
-                  maxItems: 5,
+                  minItems: 5,
+                  maxItems: 8,
                 },
               },
               required: ['candidates', 'filteredCandidates'],
@@ -1000,7 +1077,8 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 - Copy domain status values exactly as provided — do not alter them.
 - A status of "for_sale" means the domain is registered but listed on a domain marketplace (Afternic, Dan.com, Sedo, etc.). Surface this in alternates and nextSteps as a positive signal — these are commonly buyable, sometimes inexpensive. Phrase customer-facing copy as "registered, listed for sale on marketplace" rather than "taken".
 - For each TLD marked as "taken" or "likely taken", suggest 2-3 creative alternate domain strings (e.g. getbrandname.com, trybrandname.io). Leave "alternates" as an empty array if no TLD is taken or likely taken.
-- Select the 3 candidates with the best combined trademark safety and domain availability as topPicks. If fewer than 3 candidates are clearly defensible, include only those that are and explain the constraint in "reasoning".
+- Select up to 3 topPicks ONLY from candidates whose 'usability' is 'usable'. If fewer than 3 candidates are usable, return only those that are — do NOT pad with 'considered' candidates. Pick on combined trademark safety and domain availability. Explain in 'reasoning' what makes each pick safer than its alternatives.
+- Set 'usability' on every candidate based ONLY on the verified TLD statuses you receive in the input: 'usable' if any TLD is 'available' or 'for_sale'; 'considered' otherwise. Do not override this rule — the server will overwrite anything that disagrees.
 - 6-DIMENSION SCORING: Evaluate every candidate from 1 to 10 across: Name Quality, Strategic Fit, Trademark Signal, Domain Signal, Differentiation, and Expansion Potential.
 - PHONETIC MECHANISM: For every rationale, include a sentence (labeled as "Mechanism:") explaining the linguistic or phonetic reason the name works for this brand.
 - DECISION TRIAD: From your top 3 picks, identify exactly one as "The Safe Bet" (lowest risk), one as "The Bold Move" (highest impact), and one as "The Best All-Rounder". Assign "safe", "bold", or "best" to triadLabel.
@@ -1088,12 +1166,12 @@ Produce the final brand name report as JSON.`
       () =>
         client().messages.create({
           model: SONNET_MODEL,
-          // Phase 2 fields (scores, mechanism, triadLabel) plus typical
-          // 8–12 candidates with verbose rationale push past 6000 — the
-          // tool call truncates mid-JSON and parseReport then throws
-          // 'Missing recommendation'. 12000 leaves headroom without
-          // changing latency materially.
-          max_tokens: 12000,
+          // Sized for 16-20 candidates × Phase 2 fields (scores, mechanism,
+          // triadLabel) + the curated-report's new usability field +
+          // tightNamespaceNote. 12000 worked for 12 candidates after the
+          // 6000->12000 bump in PR #2; 16000 leaves comparable headroom at
+          // the new candidate count.
+          max_tokens: 16000,
           system: SYNTHESISE_REPORT_PROMPT,
           messages: [{ role: 'user', content: userMessage }],
           tools: [
@@ -1183,6 +1261,12 @@ Produce the final brand name report as JSON.`
                           enum: ['safe', 'bold', 'best'],
                           nullable: true,
                         },
+                        usability: {
+                          type: 'string',
+                          enum: ['usable', 'considered'],
+                          description:
+                            "'usable' if at least one TLD is 'available' or 'for_sale'. Set strictly from the verified TLD statuses you receive in the input. Server overwrites whatever you emit, but populate this field correctly.",
+                        },
                       },
                       required: [
                         'name',
@@ -1193,6 +1277,7 @@ Produce the final brand name report as JSON.`
                         'domains',
                         'scores',
                         'mechanism',
+                        'usability',
                       ],
                     },
                   },
@@ -1211,6 +1296,12 @@ Produce the final brand name report as JSON.`
                   recommendation: {
                     type: 'string',
                     description: '1-2 sentences on the top 1-2 to pursue first',
+                  },
+                  tightNamespaceNote: {
+                    type: 'string',
+                    nullable: true,
+                    description:
+                      'OPTIONAL: leave null. The server overwrites this based on the actual usable count.',
                   },
                   rejectedCandidates: {
                     type: 'array',
@@ -1350,12 +1441,39 @@ Produce the final brand name report as JSON.`
         }
       })
     )
+    // Server-side curation: classify each candidate based on the now-
+    // server-authoritative TLD statuses. Overwrites whatever the LLM emitted
+    // for `usability` (defence-in-depth, same pattern as the risk and
+    // TLD-status clamps above). Sets `tightNamespaceNote` based on the
+    // resulting usable count.
+    for (const c of report.candidates) {
+      const hasActionableTld = Object.values(c.domains.tlds).some((s) =>
+        ACTIONABLE_TLD_STATUSES.has(s as DomainStatus)
+      )
+      c.usability = hasActionableTld ? 'usable' : 'considered'
+    }
+    const usableCount = report.candidates.filter((c) => c.usability === 'usable').length
+    report.tightNamespaceNote =
+      usableCount < MIN_USABLE_FOR_HEALTHY_REPORT ? TIGHT_NAMESPACE_NOTE_COPY : null
+    logger.info(
+      {
+        requestId: opts.requestId,
+        total: report.candidates.length,
+        usable: usableCount,
+        considered: report.candidates.length - usableCount,
+        tightNamespace: report.tightNamespaceNote !== null,
+        event: 'curation_computed',
+      },
+      'curated report split: usable vs considered'
+    )
+
     // Cross-cutting invariants run here, AFTER the trust-but-verify loop
-    // has settled the final domain statuses. parseReport was invoked with
+    // has settled the final domain statuses AND the curation step has set
+    // each candidate's `usability`. parseReport was invoked with
     // skipInvariants=true so we own this single pass — that way unusable
-    // detection (every-TLD-taken), the prefix prepend, ranking partition,
-    // and topPicks filter all see the server-authoritative values, not
-    // the LLM's pre-overwrite ones.
+    // detection (now driven by usability='considered'), the prefix prepend,
+    // ranking partition, and topPicks filter all see the server-
+    // authoritative values, not the LLM's pre-overwrite ones.
     validateReportInvariants(report)
     // Grounding check — log warn for any cited mark in trademarkNotes that
     // doesn't appear in the verified input conflicts. Telemetry-only for now;

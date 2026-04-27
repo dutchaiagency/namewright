@@ -134,6 +134,12 @@ export function renderReportEmail(report: ReportData): RenderedEmail {
     ${renderTopPicksHtml(report.topPicks)}
 
     ${
+      report.tightNamespaceNote
+        ? `<aside style="font-family:Georgia,'Source Serif 4',serif;font-size:14px;line-height:1.5;margin:0 0 16px;padding:12px 16px;border-left:4px solid #d97706;background:#fef3c7;color:#5c4a36;">${escapeHtml(report.tightNamespaceNote)}</aside>`
+        : ''
+    }
+
+    ${
       report.recommendation
         ? `<div style="border-top:1px solid #e5dccd;padding-top:24px;margin-bottom:32px;">
         <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 12px;">Recommendation</p>
@@ -198,12 +204,25 @@ function renderTopPicksHtml(topPicks: ReportData['topPicks']): string {
   return `<p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 16px;">Top picks</p>${items}`
 }
 
-function renderAllCandidatesHtml(candidates: ReportData['candidates']): string {
-  const blocks = candidates.map((c, i) => renderCandidateDetailHtml(c, i)).join('')
+// Render-side fallback for R2-stored pre-curation reports that don't carry
+// the server-computed `usability` field. Same logic as FullReport.tsx.
+function isCandidateUsable(c: ReportData['candidates'][number]): boolean {
+  if (c.usability) return c.usability === 'usable'
+  return Object.values(c.domains.tlds).some((s) => s === 'available' || s === 'for_sale')
+}
 
+function renderAllCandidatesHtml(candidates: ReportData['candidates']): string {
+  const usable = candidates.filter(isCandidateUsable)
+  const considered = candidates.length - usable.length
+  const blocks = usable.map((c, i) => renderCandidateDetailHtml(c, i)).join('')
+  const consideredLine =
+    considered > 0
+      ? `<p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;margin:24px 0 0;">Plus ${considered} ${considered === 1 ? 'name' : 'names'} we considered but couldn't register at this time. See the full report for details.</p>`
+      : ''
   return `<div style="margin-bottom:32px;">
-    <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 16px;">All ${candidates.length} candidates — ranked</p>
+    <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 16px;">${usable.length} available ${usable.length === 1 ? 'candidate' : 'candidates'}</p>
     ${blocks}
+    ${consideredLine}
   </div>`
 }
 
@@ -332,15 +351,25 @@ function renderReportEmailText(report: ReportData): string {
     })
   }
 
+  if (report.tightNamespaceNote) {
+    lines.push('NOTE')
+    lines.push(report.tightNamespaceNote)
+    lines.push('')
+  }
+
   if (report.recommendation) {
     lines.push('RECOMMENDATION')
     lines.push(report.recommendation)
     lines.push('')
   }
 
-  lines.push(`ALL ${report.candidates.length} CANDIDATES — RANKED`)
+  const usableCandidates = report.candidates.filter(isCandidateUsable)
+  const consideredCount = report.candidates.length - usableCandidates.length
+  lines.push(
+    `AVAILABLE NOW — ${usableCandidates.length} ${usableCandidates.length === 1 ? 'CANDIDATE' : 'CANDIDATES'}`
+  )
   lines.push('-'.repeat(60))
-  report.candidates.forEach((c, i) => {
+  usableCandidates.forEach((c, i) => {
     lines.push('')
     lines.push(`${String(i + 1).padStart(2, '0')}  ${c.name}  [${c.trademarkRisk} risk]`)
     lines.push(`    Style: ${c.style}`)
@@ -363,6 +392,12 @@ function renderReportEmailText(report: ReportData): string {
       lines.push(`    Alternates: ${c.domains.alternates.join(' · ')}`)
     }
   })
+  if (consideredCount > 0) {
+    lines.push('')
+    lines.push(
+      `Plus ${consideredCount} ${consideredCount === 1 ? 'name' : 'names'} we considered but couldn't register at this time. See the full report for details.`
+    )
+  }
   lines.push('')
 
   lines.push('VERIFY BEFORE YOU COMMIT')
