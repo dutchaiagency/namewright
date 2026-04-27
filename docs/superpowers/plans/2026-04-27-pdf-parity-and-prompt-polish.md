@@ -2,27 +2,35 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Close the four remaining quality gaps surfaced by the 2026-04-27 sample-report review — (1) the synthesise prompt treats `'uncertain'` as a positive signal, (2) the generation prompt allows famous unicorn-brand names, (3) the PDF lacks the Phase 2 fields (mechanism, scores, triadLabel), alternates, rejected candidates, and a customer-facing call-to-action, and (4) the LLM hallucinates etymology claims (Sigfred-as-coined-word).
+**Goal:** Close the remaining quality gaps surfaced by the 2026-04-27 sample-report review and design pass: (1) prompt failure modes — uncertain-as-positive, unicorn-brand-name lookalikes, redundant recommendation; (2) PDF lacks Phase 2 fields (mechanism, scores, triadLabel), alternates, rejected candidates, and a customer-facing CTA; (3) etymology hallucinations (Sigfred-as-coined); (4) **design issues** — risk colors disagree across HTML and PDF, Top Picks duplicates Available-now content, disclaimer is buried, risk-as-bar-width is misleading, score matrix is opaque without anchors.
 
-**Architecture:** Two layers. **(a)** Three small prompt edits in `src/lib/anthropic.ts`: exclude unicorn-brand names from generation; reframe `'uncertain'` as not-positive in synthesise; reshape `recommendation` to be strategic rather than redundant with topPicks. **(b)** PDF parity work in `src/components/ReportPdfDocument.tsx` to surface mechanism / scores / triadLabel / alternates / rejected / CTA / page numbers. Plus one server-side guard: `validateEtymologyClaims` softens "coined / invented" rationales when the candidate name is in a known-given-names dictionary.
+**Architecture:** Three layers.
+
+- **(a) Prompts + server guards** in `src/lib/anthropic.ts` — three prompt edits + one new `validateEtymologyClaims` validator wired into `synthesiseReport`.
+- **(b) PDF feature parity** — `ReportPdfDocument.tsx` surfaces mechanism, scores, alternates, rejected, CTA. A new `@react-pdf/renderer` Jest mock makes the PDF testable.
+- **(c) Cross-surface design refactor** — unify risk-color palette across HTML+PDF, drop the dedicated "Top Picks" section in favour of inline TOP-PICK badges (eliminates content duplication), promote the disclaimer to the top of both surfaces, replace the width-encoded risk bar with a categorical pill, add a one-line score-legend.
 
 **Tech Stack:** TypeScript strict, `@react-pdf/renderer` v4, Jest, `@testing-library/react` (already in devDeps) with a small mock for the react-pdf primitives so JSX is queryable as plain HTML.
 
-**Spec source:** the 2026-04-27 sample-report review (this conversation). No standalone spec file — the plan is self-contained.
+**Spec source:** the 2026-04-27 sample-report review + design pass (this conversation). No standalone spec file — the plan is self-contained.
 
 ---
 
 ## File Structure
 
-| File                                                  | Status     | Responsibility                                                                                                                                            |
-| ----------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/anthropic.ts`                                | Modify     | Three prompt edits; new `KNOWN_GIVEN_NAMES` constant + `validateEtymologyClaims` function; wire it into `synthesiseReport` after `validateGroundedMarks`. |
-| `src/__tests__/lib/anthropic.test.ts`                 | Modify     | Tests for the prompt-text presence and for `validateEtymologyClaims`.                                                                                     |
-| `src/components/ReportPdfDocument.tsx`                | Modify     | Add mechanism / scores / triadLabel / alternates / rejected / CTA / page numbers / per-page disclaimer / per-section date stamps.                         |
-| `src/__tests__/components/ReportPdfDocument.test.tsx` | **Create** | Component-level tests using `@testing-library/react` with `@react-pdf/renderer` mocked to plain HTML primitives.                                          |
-| `src/__mocks__/@react-pdf/renderer.ts`                | **Create** | Test mock that renders `<Document>`, `<Page>`, `<View>`, `<Text>` as plain HTML so RTL can query them.                                                    |
+| File                                                  | Status     | Responsibility                                                                                                                                                                                          |
+| ----------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/anthropic.ts`                                | Modify     | Three prompt edits; new `KNOWN_GIVEN_NAMES` constant + `validateEtymologyClaims` function; wire it into `synthesiseReport` after `validateGroundedMarks`.                                               |
+| `src/__tests__/lib/anthropic.test.ts`                 | Modify     | Tests for the prompt-text presence and for `validateEtymologyClaims`.                                                                                                                                   |
+| `src/components/ReportPdfDocument.tsx`                | Modify     | Add mechanism / scores / alternates / rejected / CTA. Risk-color palette, categorical pill, prominent top-of-page disclaimer, inline TOP-PICK badge with triad label.                                   |
+| `src/components/CandidateRow.tsx`                     | Modify     | Risk-color palette unified with PDF; risk-as-pill (not bar); inline TOP-PICK badge with triad label; one-line score-legend above the score grid.                                                        |
+| `src/components/FullReport.tsx`                       | Modify     | Drop the dedicated Top Picks section (its content moves into the candidate cards via the inline badge). Move the disclaimer's first-impression note to the top, after the brief, before the candidates. |
+| `src/__tests__/components/ReportPdfDocument.test.tsx` | **Create** | Component-level tests using `@testing-library/react` with `@react-pdf/renderer` mocked to plain HTML primitives.                                                                                        |
+| `src/__mocks__/@react-pdf/renderer.ts`                | **Create** | Test mock that renders `<Document>`, `<Page>`, `<View>`, `<Text>` as plain HTML so RTL can query them.                                                                                                  |
 
-**Phasing:** Tasks 1-3 are prompt edits (smallest, lowest risk). Task 4 is the etymology guard (one new function, isolated test). Tasks 5-11 are PDF parity (each adds one section). Task 12 is regression + PR.
+**Phasing:** Tasks 1-4 are server-side (prompt edits + etymology guard). Task 5 is PDF test infrastructure. Tasks 6-10 are PDF parity (each adds one section). Tasks 11-15 are cross-surface design fixes. Task 16 is regression + PR.
+
+The **PDF triadLabel badge work originally listed as Task 8 has been folded into Task 13 (S1)** — adding a top-picks-section badge first and then moving it inline would be rework. Task 13 ships the inline-badge approach directly.
 
 ---
 
@@ -1091,106 +1099,11 @@ the HTML's bar-chart layout in a 3-column grid."
 
 ---
 
-## Task 8: PDF — render the triadLabel badges in Top Picks
+## Task 8: ~~PDF triad badges in Top Picks~~ — REMOVED
 
-**Why:** HTML report shows colored badges next to top picks: 'The Safe Bet' (gray), 'The Bold Move' (orange), 'Best All-Rounder' (black). PDF top-picks section doesn't render these.
+This task was originally written to render triad badges (Safe Bet / Bold Move / Best All-Rounder) inside a dedicated PDF "Top Picks" section. The design pass found that the dedicated Top Picks section duplicates the candidate rows below it, so **Task 13 (S1) drops the section entirely and renders the TOP-PICK + triad badge inline at the top of each top-pick candidate's card** in both HTML and PDF.
 
-**Files:** Same.
-
-- [ ] **Step 8.1: Write the failing test**
-
-```typescript
-it('renders triadLabel badges in top picks', () => {
-  const report = makeReport({
-    candidates: [
-      {
-        ...makeReport().candidates[0],
-        triadLabel: 'safe',
-      },
-      {
-        ...makeReport().candidates[0],
-        name: 'Bolderly',
-        triadLabel: 'bold',
-      },
-      {
-        ...makeReport().candidates[0],
-        name: 'Restaround',
-        triadLabel: 'best',
-      },
-    ],
-    topPicks: [
-      { name: 'Acmely', reasoning: 'r', nextSteps: 'n' },
-      { name: 'Bolderly', reasoning: 'r', nextSteps: 'n' },
-      { name: 'Restaround', reasoning: 'r', nextSteps: 'n' },
-    ],
-  })
-  render(<ReportPdfDocument report={report} today="26 April 2026" />)
-  expect(screen.getByText(/The Safe Bet/i)).toBeInTheDocument()
-  expect(screen.getByText(/The Bold Move/i)).toBeInTheDocument()
-  expect(screen.getByText(/Best All-Rounder/i)).toBeInTheDocument()
-})
-```
-
-- [ ] **Step 8.2: Run, verify failure**
-
-```bash
-npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "triadLabel badges" 2>&1 | tail -10
-```
-
-Expected: FAIL.
-
-- [ ] **Step 8.3: Add triad badges to top picks**
-
-Add styles:
-
-```typescript
-  triadBadge: {
-    fontSize: 6,
-    fontFamily: 'Helvetica-Bold',
-    letterSpacing: 0.5,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    marginLeft: 6,
-  },
-  triadSafe: { backgroundColor: '#EAEAEA', color: '#111111' },
-  triadBold: { backgroundColor: '#FF4F00', color: '#ffffff' },
-  triadBest: { backgroundColor: '#111111', color: '#ffffff' },
-  pickHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-```
-
-In the top-picks rendering block, replace the `<Text style={s.pickName}>{pick.name}</Text>` line with:
-
-```tsx
-{
-  ;(() => {
-    const candidate = report.candidates.find((c) => c.name === pick.name)
-    const triad = candidate?.triadLabel
-    return (
-      <View style={s.pickHeaderRow}>
-        <Text style={s.pickName}>{pick.name}</Text>
-        {triad === 'safe' && <Text style={[s.triadBadge, s.triadSafe]}>THE SAFE BET</Text>}
-        {triad === 'bold' && <Text style={[s.triadBadge, s.triadBold]}>THE BOLD MOVE</Text>}
-        {triad === 'best' && <Text style={[s.triadBadge, s.triadBest]}>BEST ALL-ROUNDER</Text>}
-      </View>
-    )
-  })()
-}
-```
-
-- [ ] **Step 8.4: Run, verify pass**
-
-```bash
-npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "triadLabel badges" 2>&1 | tail -5
-```
-
-Expected: PASS.
-
-- [ ] **Step 8.5: Commit**
-
-```bash
-git add src/components/ReportPdfDocument.tsx src/__tests__/components/ReportPdfDocument.test.tsx
-git commit -m "feat(pdf): render Safe / Bold / Best triad badges in top picks"
-```
+Skipping Task 8 directly to Task 9. The triad-badge rendering ships with Task 13.
 
 ---
 
@@ -1489,21 +1402,801 @@ in this task."
 
 ---
 
-## Task 12: Regression check + open PR
+## Task 12: V1 — unify the risk-color palette across HTML and PDF
+
+**Why:** PDF uses semantic colors (low = green `#16a34a`, moderate = amber `#d97706`, high = red `#dc2626`, uncertain = gray). HTML uses brand orange `#FF4F00` for low — same as the Top Pick badge AND the Bold Move triad badge, creating three visually identical signals carrying different meanings. Customers downloading the PDF think the report changed.
+
+**Decision:** the PDF palette is right (low = green is intuitive). Update HTML to match.
+
+**Files:**
+
+- Modify: `src/components/CandidateRow.tsx` (the trademark-risk bar / pill colors)
+- Modify: `src/__tests__/components/` if any HTML risk-color test exists; otherwise no test (Task 14 will add a pill test that captures the new color)
+
+- [ ] **Step 12.1: Update CandidateRow's trademark-risk colors**
+
+In `src/components/CandidateRow.tsx`, find the trademark-risk-bar rendering (around lines 121-141 — the block that uses `bg-red-500 w-[85%]` / `bg-amber-500 w-[50%]` / `bg-[#FF4F00] w-[15%]` / `bg-gray-400 w-[15%]`).
+
+Replace the `bg-[#FF4F00]` low-risk color with `bg-emerald-500` so it visually agrees with the PDF's `#16a34a`:
+
+```tsx
+c.trademarkRisk === 'high'
+  ? 'bg-red-500 w-[85%]'
+  : c.trademarkRisk === 'moderate'
+    ? 'bg-amber-500 w-[50%]'
+    : c.trademarkRisk === 'low'
+      ? 'bg-emerald-500 w-[15%]'
+      : 'bg-gray-400 w-[15%]'
+```
+
+(Note: this width-encoded bar gets replaced entirely by Task 15's categorical pill — but landing the color fix here means subsequent tasks build on a consistent palette.)
+
+- [ ] **Step 12.2: Run typecheck and tests**
+
+```bash
+npx tsc --noEmit && npm run test -- --silent 2>&1 | grep -E "Tests:" | tail -1
+```
+
+Expected: PASS.
+
+- [ ] **Step 12.3: Commit**
+
+```bash
+git add src/components/CandidateRow.tsx
+git commit -m "$(cat <<'EOF'
+fix(ui): unify low-risk color across HTML and PDF (orange -> green)
+
+PDF used semantic green for low-risk; HTML used brand orange #FF4F00
+— the same color as the Top Pick badge and the Bold Move triad
+badge. Three identical visual signals carrying different meanings,
+plus customers downloading the PDF saw different colors than the
+web report for the same data.
+
+Aligns HTML to PDF's semantic palette (low=emerald, moderate=amber,
+high=red, uncertain=gray). Brand orange #FF4F00 stays reserved for
+brand-accent contexts (Top Pick badge, Bold Move triad).
+EOF
+)"
+```
+
+---
+
+## Task 13: A1 — promote the disclaimer to a top-of-report framing
+
+**Why:** Both surfaces tuck "preliminary screening, not legal advice" into a footer paragraph the customer reads after scrolling through 16-20 candidates. For a $19 product where misuse has real legal stakes (filing wrong, missing conflicts), this framing must be the **first thing** the customer sees, not the last. Add a prominent first-impression note on page 1.
+
+The existing long-form disclaimer at the bottom stays — this task only adds the prominent top-of-page version.
+
+**Files:**
+
+- Modify: `src/components/FullReport.tsx` (insert framing block after the brief, before top-picks/candidates)
+- Modify: `src/components/ReportPdfDocument.tsx` (insert framing block after the brief, before top-picks)
+- Modify: `src/__tests__/components/ReportPdfDocument.test.tsx` (add test for the top-of-page framing)
+
+- [ ] **Step 13.1: Write the failing test for the PDF**
+
+Add to `src/__tests__/components/ReportPdfDocument.test.tsx`:
+
+```typescript
+it('renders a prominent preliminary-screening framing on page 1', () => {
+  render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+  expect(screen.getByText(/preliminary screening/i)).toBeInTheDocument()
+  expect(screen.getByText(/not a legal opinion|not legal advice/i)).toBeInTheDocument()
+})
+```
+
+- [ ] **Step 13.2: Run, verify failure**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "preliminary-screening framing" 2>&1 | tail -10
+```
+
+Expected: FAIL — the existing PDF disclaimer is at the bottom and uses different wording.
+
+- [ ] **Step 13.3: Add the top-of-page framing to the PDF**
+
+In `src/components/ReportPdfDocument.tsx`, in the `s` styles object, add:
+
+```typescript
+  preliminaryFraming: {
+    marginBottom: 18,
+    paddingTop: 8,
+    paddingBottom: 8,
+    paddingHorizontal: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: '#9ca3af',
+    backgroundColor: '#f9fafb',
+  },
+  preliminaryFramingText: {
+    fontSize: 8,
+    color: '#374151',
+    lineHeight: 1.5,
+    fontFamily: 'Helvetica-Oblique',
+  },
+```
+
+Inside the `<Page>`, just after the BRIEF section and before the tightNamespaceNote/topPicks blocks, add:
+
+```tsx
+<View style={s.preliminaryFraming} wrap={false}>
+  <Text style={s.preliminaryFramingText}>
+    Preliminary research-grade screening — not a legal opinion. Verify with a domain registrar and a
+    qualified IP attorney before filing or registering.
+  </Text>
+</View>
+```
+
+- [ ] **Step 13.4: Add the framing to the HTML report**
+
+In `src/components/FullReport.tsx`, just after the `<section>` rendering the BRIEF (around line 55) and before the top-picks/candidate sections, add:
+
+```tsx
+<section className="mb-10 reveal-item" style={{ animationDelay: '150ms' }}>
+  <aside
+    className="border-l-2 px-4 py-3 italic"
+    style={{
+      borderLeftColor: 'var(--color-text-4)',
+      color: 'var(--color-text-3)',
+      fontSize: 13,
+      lineHeight: 1.5,
+      backgroundColor: 'var(--color-bg-soft, #f9fafb)',
+    }}
+  >
+    Preliminary research-grade screening — not a legal opinion. Verify with a domain registrar and a
+    qualified IP attorney before filing or registering.
+  </aside>
+</section>
+```
+
+- [ ] **Step 13.5: Run, verify pass**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "preliminary-screening framing" 2>&1 | tail -5
+```
+
+Expected: PASS.
+
+- [ ] **Step 13.6: Run typecheck and full tests**
+
+```bash
+npx tsc --noEmit && npm run test -- --silent 2>&1 | grep -E "Tests:" | tail -1
+```
+
+Expected: PASS.
+
+- [ ] **Step 13.7: Commit**
+
+```bash
+git add src/components/FullReport.tsx src/components/ReportPdfDocument.tsx src/__tests__/components/ReportPdfDocument.test.tsx
+git commit -m "$(cat <<'EOF'
+fix(ui,pdf): promote 'preliminary screening' framing to top of page 1
+
+Both surfaces tucked the 'not a legal opinion' disclaimer into a
+footer paragraph the customer reads after scrolling through 16-20
+candidates. For a \$19 product with real legal stakes (filing wrong,
+missing conflicts), this framing must be the FIRST thing the
+customer sees.
+
+Adds a prominent italic note immediately after the brief, before
+candidates start. Existing long-form disclaimer at the bottom stays
+unchanged — this is the executive-summary framing, not the full
+treatment.
+EOF
+)"
+```
+
+---
+
+## Task 14: S1 — drop the dedicated Top Picks section; inline TOP-PICK badge with triad
+
+**Why:** The dedicated "Top Picks" section duplicates the candidate cards below it. Each top-pick name appears twice in a single scroll — once with reasoning + nextSteps + triad badge in the section, then again with rationale + mechanism + scores + TM notes + alternates + domains in the candidate card. Customer reads the same name's story twice and the page is needlessly long.
+
+**Decision:** drop the dedicated Top Picks section. The first 3 candidates in the ranked Available-now list ARE the top picks. They get a TOP-PICK badge with their triad label inline, plus the topPicks `reasoning` and `nextSteps` rendered prominently inside the candidate card.
+
+This task ships the inline triad-badge rendering that was originally listed as Task 8.
+
+**Files:**
+
+- Modify: `src/components/CandidateRow.tsx` — accept optional `topPick: { reasoning: string; nextSteps: string }` prop; render TOP-PICK + triad badge at top; render reasoning + nextSteps prominently when present
+- Modify: `src/components/FullReport.tsx` — remove the dedicated Top Picks section; pass topPick info to CandidateRow for the first 3 usable candidates; reorder so the candidate list immediately follows the brief + framing
+- Modify: `src/components/ReportPdfDocument.tsx` — same: drop the dedicated Top Picks section; render top-pick info inline in the candidate row
+- Modify: `src/__tests__/components/ReportPdfDocument.test.tsx`
+
+- [ ] **Step 14.1: Write failing tests for the PDF**
+
+```typescript
+it('renders TOP PICK badges with triad labels inline (not in a separate section)', () => {
+  const report = makeReport({
+    candidates: [
+      {
+        ...makeReport().candidates[0],
+        triadLabel: 'safe',
+      },
+      {
+        ...makeReport().candidates[0],
+        name: 'Bolderly',
+        triadLabel: 'bold',
+      },
+      {
+        ...makeReport().candidates[0],
+        name: 'Restaround',
+        triadLabel: 'best',
+      },
+    ],
+    topPicks: [
+      { name: 'Acmely', reasoning: 'Safe option.', nextSteps: 'File USPTO.' },
+      { name: 'Bolderly', reasoning: 'Bold option.', nextSteps: 'File EUIPO.' },
+      { name: 'Restaround', reasoning: 'Balanced option.', nextSteps: 'File IPAU.' },
+    ],
+  })
+  render(<ReportPdfDocument report={report} today="26 April 2026" />)
+  // Triad labels visible
+  expect(screen.getByText(/THE SAFE BET/i)).toBeInTheDocument()
+  expect(screen.getByText(/THE BOLD MOVE/i)).toBeInTheDocument()
+  expect(screen.getByText(/BEST ALL-ROUNDER/i)).toBeInTheDocument()
+  // Top-pick reasoning is rendered inline (not in a duplicate section)
+  expect(screen.getByText('Safe option.')).toBeInTheDocument()
+  expect(screen.getByText('File USPTO.')).toBeInTheDocument()
+})
+
+it('does NOT render a dedicated Top Picks section header', () => {
+  render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+  expect(screen.queryByText(/^TOP PICKS$/i)).not.toBeInTheDocument()
+})
+```
+
+- [ ] **Step 14.2: Run, verify failure**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "TOP PICK badges with triad|dedicated Top Picks section" 2>&1 | tail -10
+```
+
+Expected: at least one test fails (current PDF has TOP PICKS section header, no inline triad).
+
+- [ ] **Step 14.3: Update CandidateRow to accept and render top-pick info (HTML)**
+
+In `src/components/CandidateRow.tsx`, extend the props:
+
+```typescript
+interface CandidateRowProps {
+  c: Candidate
+  index: number
+  previewLocked?: boolean
+  topPick?: { reasoning: string; nextSteps: string }
+}
+
+export function CandidateRow({ c, index, previewLocked = false, topPick }: CandidateRowProps) {
+```
+
+(Replace the existing inline-prop function signature.)
+
+Replace the existing `isTopPick = index === 0` line with:
+
+```typescript
+const isTopPick = !!topPick
+```
+
+In the header row (where `Top Pick` badge is rendered), replace the existing `{isTopPick && !isConsidered && (...)}` block with a labelled badge that includes the triad:
+
+```tsx
+{
+  isTopPick && !isConsidered && (
+    <div className="flex items-center gap-2 shrink-0">
+      <span className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter">
+        Top Pick
+      </span>
+      {c.triadLabel === 'safe' && (
+        <span className="bg-[#EAEAEA] text-[#111111] px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+          The Safe Bet
+        </span>
+      )}
+      {c.triadLabel === 'bold' && (
+        <span className="bg-[#FF4F00] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+          The Bold Move
+        </span>
+      )}
+      {c.triadLabel === 'best' && (
+        <span className="bg-[#111111] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+          Best All-Rounder
+        </span>
+      )}
+    </div>
+  )
+}
+```
+
+After the rationale block (the `<p>{c.rationale}</p>` line), add the top-pick reasoning and nextSteps when present:
+
+```tsx
+{
+  topPick && (
+    <div className="space-y-3 mt-4 pt-4" style={{ borderTop: '1px solid var(--color-border)' }}>
+      <div>
+        <span className="mono text-[10px] tracking-widest uppercase text-[#111111] mb-1 block">
+          Why this pick
+        </span>
+        <p className="text-sm leading-relaxed text-[#787774]">{topPick.reasoning}</p>
+      </div>
+      <div>
+        <span className="mono text-[10px] tracking-widest uppercase text-[#111111] mb-1 block">
+          Next steps
+        </span>
+        <p className="text-sm leading-relaxed text-[#787774]">{topPick.nextSteps}</p>
+      </div>
+    </div>
+  )
+}
+```
+
+- [ ] **Step 14.4: Update FullReport to drop the Top Picks section and pass topPick to CandidateRow**
+
+In `src/components/FullReport.tsx`, REMOVE the entire `{report.topPicks.length > 0 && ( ... )}` block (currently around lines 57-134).
+
+In the Available-now `usable.map(...)` block, build a `topPickByName` lookup and pass `topPick` to each card:
+
+```tsx
+{
+  ;(() => {
+    const topPickByName = new Map(report.topPicks.map((p) => [p.name, p] as const))
+    return usable.map((c, i) => (
+      <div key={c.name} className="reveal-item" style={{ animationDelay: `${(i + 2) * 100}ms` }}>
+        <CandidateRow c={c} index={i} topPick={topPickByName.get(c.name)} />
+      </div>
+    ))
+  })()
+}
+```
+
+(Adjust the `animationDelay` indices since the top-picks section is gone.)
+
+- [ ] **Step 14.5: Update ReportPdfDocument to drop the Top Picks section and inline the badge**
+
+In `src/components/ReportPdfDocument.tsx`:
+
+Add styles:
+
+```typescript
+  topPickBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  topPickBadge: {
+    fontSize: 6,
+    fontFamily: 'Helvetica-Bold',
+    letterSpacing: 0.5,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    backgroundColor: '#FF4F00',
+    color: '#ffffff',
+    marginRight: 6,
+  },
+  triadBadge: {
+    fontSize: 6,
+    fontFamily: 'Helvetica-Bold',
+    letterSpacing: 0.5,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  triadSafe: { backgroundColor: '#EAEAEA', color: '#111111' },
+  triadBold: { backgroundColor: '#FF4F00', color: '#ffffff' },
+  triadBest: { backgroundColor: '#111111', color: '#ffffff' },
+  topPickReason: {
+    fontSize: 8.5,
+    color: '#374151',
+    lineHeight: 1.55,
+    marginTop: 6,
+    fontFamily: 'Helvetica-Oblique',
+  },
+  topPickStepsLabel: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 1.2,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+```
+
+Update `CandidatePdfRow` signature to accept optional top-pick info:
+
+```typescript
+function CandidatePdfRow({
+  c,
+  rank,
+  topPick,
+}: {
+  c: ReportData['candidates'][number]
+  rank: number
+  topPick?: { reasoning: string; nextSteps: string }
+}) {
+```
+
+Inside the row, replace the `<View style={s.candidateHeader}>` block with a version that includes the badge row when `topPick` is present:
+
+```tsx
+{
+  topPick && (
+    <View style={s.topPickBadgeRow}>
+      <Text style={s.topPickBadge}>TOP PICK</Text>
+      {c.triadLabel === 'safe' && <Text style={[s.triadBadge, s.triadSafe]}>THE SAFE BET</Text>}
+      {c.triadLabel === 'bold' && <Text style={[s.triadBadge, s.triadBold]}>THE BOLD MOVE</Text>}
+      {c.triadLabel === 'best' && <Text style={[s.triadBadge, s.triadBest]}>BEST ALL-ROUNDER</Text>}
+    </View>
+  )
+}
+;<View style={s.candidateHeader}>
+  <Text style={s.candidateName}>
+    {String(rank).padStart(2, '0')}. {c.name}
+  </Text>
+  <Text style={[s.candidateStyle, { color: RISK_COLORS[c.trademarkRisk] ?? '#9ca3af' }]}>
+    {c.trademarkRisk.toUpperCase()} RISK
+  </Text>
+</View>
+```
+
+After the rationale `<Text>` and before the trademark row, when `topPick` is present, render reasoning + nextSteps:
+
+```tsx
+{
+  topPick && (
+    <View>
+      <Text style={s.topPickReason}>{topPick.reasoning}</Text>
+      <Text style={s.topPickStepsLabel}>NEXT STEPS</Text>
+      <Text style={s.topPickReason}>{topPick.nextSteps}</Text>
+    </View>
+  )
+}
+```
+
+In the `ReportPdfDocument` body, REMOVE the entire `{report.topPicks.length > 0 && (...)}` Top Picks `View` (currently around lines 181-197).
+
+In the `usable.map((c, i) => ...)` block, look up the top-pick info by name:
+
+```tsx
+{
+  usable.map((c, i) => {
+    const topPick = report.topPicks.find((p) => p.name === c.name)
+    return <CandidatePdfRow key={c.name} c={c} rank={i + 1} topPick={topPick} />
+  })
+}
+```
+
+Same change in the considered map:
+
+```tsx
+{
+  considered.map((c, i) => <CandidatePdfRow key={c.name} c={c} rank={usable.length + i + 1} />)
+}
+```
+
+(Considered candidates never get a topPick prop — they're below the line.)
+
+- [ ] **Step 14.6: Run, verify pass**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "TOP PICK badges with triad|dedicated Top Picks section" 2>&1 | tail -10
+```
+
+Expected: PASS — both tests.
+
+- [ ] **Step 14.7: Run full suite**
+
+```bash
+npx tsc --noEmit && npm run test -- --silent 2>&1 | grep -E "Tests:" | tail -1
+```
+
+Expected: PASS.
+
+- [ ] **Step 14.8: Commit**
+
+```bash
+git add src/components/CandidateRow.tsx src/components/FullReport.tsx src/components/ReportPdfDocument.tsx src/__tests__/components/ReportPdfDocument.test.tsx
+git commit -m "$(cat <<'EOF'
+refactor(ui,pdf): drop Top Picks section; inline TOP-PICK badge + triad
+
+The dedicated Top Picks section duplicated the candidate cards
+below it — each top-pick name appeared twice in a single scroll
+with overlapping content. Drops the section. The first 3
+candidates in the ranked Available-now list ARE the top picks;
+they get a TOP-PICK badge alongside their triad label, plus the
+topPicks reasoning + nextSteps rendered prominently inside the
+same card.
+
+Mirrored across HTML (FullReport.tsx + CandidateRow.tsx) and PDF
+(ReportPdfDocument.tsx). Single source of truth per candidate
+end-to-end.
+
+Folds in the triad-badge work originally listed as Task 8.
+EOF
+)"
+```
+
+---
+
+## Task 15: L3 — replace the trademark-risk bar with a categorical pill
+
+**Why:** Today's HTML trademark-risk bar uses width-as-severity (`low: 15%`, `moderate: 50%`, `high: 85%`) — a clever data-viz choice that reads as "low completion / high completion" semantically. A categorical pill (LOW / MODERATE / HIGH) is clearer; PDF already uses inline text but in a similar pill style would tighten the visual language.
+
+**Files:**
+
+- Modify: `src/components/CandidateRow.tsx` (replace the trademark-risk bar)
+- Modify: `src/components/ReportPdfDocument.tsx` (replace inline-text risk label with a pill)
+- Modify: `src/__tests__/components/ReportPdfDocument.test.tsx`
+
+- [ ] **Step 15.1: Write the failing test for the PDF pill style**
+
+```typescript
+it('renders the trademark risk as a categorical pill (not inline text)', () => {
+  const report = makeReport({
+    candidates: [
+      { ...makeReport().candidates[0], trademarkRisk: 'high' as const },
+    ],
+  })
+  render(<ReportPdfDocument report={report} today="26 April 2026" />)
+  // Pill text exact-uppercase
+  const riskBadge = screen.getByText('HIGH')
+  expect(riskBadge).toBeInTheDocument()
+  // No 'HIGH RISK' suffix-text rendering (the pill carries the label alone)
+  expect(screen.queryByText(/HIGH RISK/)).not.toBeInTheDocument()
+})
+```
+
+- [ ] **Step 15.2: Run, verify failure**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "categorical pill" 2>&1 | tail -10
+```
+
+Expected: FAIL.
+
+- [ ] **Step 15.3: Replace the HTML risk-bar with a pill**
+
+In `src/components/CandidateRow.tsx`, find the trademark-risk-bar block (around lines 121-141). Replace the entire `<div>` for risk rendering with:
+
+```tsx
+<div className="flex items-center justify-between text-[10px] mono uppercase tracking-widest">
+  <span className="text-[#787774]">Trademark risk</span>
+  <span
+    className={`inline-block px-2 py-0.5 rounded-sm font-bold ${
+      c.trademarkRisk === 'high'
+        ? 'bg-red-100 text-red-700'
+        : c.trademarkRisk === 'moderate'
+          ? 'bg-amber-100 text-amber-800'
+          : c.trademarkRisk === 'low'
+            ? 'bg-emerald-100 text-emerald-700'
+            : 'bg-gray-100 text-gray-600'
+    }`}
+  >
+    {c.trademarkRisk}
+  </span>
+</div>
+```
+
+(Drop the `<div className="w-full h-1.5 bg-[#EAEAEA] ...">` width-encoded bar entirely.)
+
+- [ ] **Step 15.4: Replace the PDF inline-text risk with a pill**
+
+In `src/components/ReportPdfDocument.tsx`, add styles:
+
+```typescript
+  riskPill: {
+    fontSize: 7,
+    fontFamily: 'Helvetica-Bold',
+    letterSpacing: 0.8,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  riskPillLow: { backgroundColor: '#dcfce7', color: '#166534' },
+  riskPillModerate: { backgroundColor: '#fef3c7', color: '#92400e' },
+  riskPillHigh: { backgroundColor: '#fee2e2', color: '#991b1b' },
+  riskPillUncertain: { backgroundColor: '#f3f4f6', color: '#6b7280' },
+```
+
+In `CandidatePdfRow`, replace the existing risk-text rendering:
+
+```tsx
+<Text style={[s.candidateStyle, { color: RISK_COLORS[c.trademarkRisk] ?? '#9ca3af' }]}>
+  {c.trademarkRisk.toUpperCase()} RISK
+</Text>
+```
+
+with the pill:
+
+```tsx
+<Text
+  style={[
+    s.riskPill,
+    c.trademarkRisk === 'low'
+      ? s.riskPillLow
+      : c.trademarkRisk === 'moderate'
+        ? s.riskPillModerate
+        : c.trademarkRisk === 'high'
+          ? s.riskPillHigh
+          : s.riskPillUncertain,
+  ]}
+>
+  {c.trademarkRisk.toUpperCase()}
+</Text>
+```
+
+- [ ] **Step 15.5: Run, verify pass**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "categorical pill" 2>&1 | tail -5
+```
+
+Expected: PASS.
+
+- [ ] **Step 15.6: Run full suite**
+
+```bash
+npx tsc --noEmit && npm run test -- --silent 2>&1 | grep -E "Tests:" | tail -1
+```
+
+Expected: PASS.
+
+- [ ] **Step 15.7: Commit**
+
+```bash
+git add src/components/CandidateRow.tsx src/components/ReportPdfDocument.tsx src/__tests__/components/ReportPdfDocument.test.tsx
+git commit -m "fix(ui,pdf): replace trademark-risk bar/text with categorical pill
+
+The width-encoded risk bar (low: 15%, moderate: 50%, high: 85%)
+read as 'low completion / high completion' semantically. PDF
+inline 'HIGH RISK' text was visually different from HTML for
+the same data. Both surfaces now use a categorical pill — LOW
+(emerald), MODERATE (amber), HIGH (red), UNCERTAIN (gray) —
+identical visual language across HTML and PDF."
+```
+
+---
+
+## Task 16: L1 — add a one-line score legend above the 6-dimension matrix
+
+**Why:** Score values are 1-10 in 6 dimensions, but the customer doesn't know what 7/10 in "expansionPotential" means relative to 8/10 in "trademarkSignal" — no anchor, no definition, no comparison. A single legend line above the matrix gives them the scale.
+
+**Files:**
+
+- Modify: `src/components/CandidateRow.tsx` (add a legend line above the score grid)
+- Modify: `src/components/ReportPdfDocument.tsx` (same in PDF)
+- Modify: `src/__tests__/components/ReportPdfDocument.test.tsx`
+
+- [ ] **Step 16.1: Write the failing test for the PDF**
+
+```typescript
+it('renders a one-line score legend above the scoring matrix when scores present', () => {
+  const report = makeReport({
+    candidates: [
+      {
+        ...makeReport().candidates[0],
+        scores: {
+          nameQuality: 8,
+          strategicFit: 7,
+          trademarkSignal: 9,
+          domainSignal: 8,
+          differentiation: 7,
+          expansionPotential: 6,
+        },
+      },
+    ],
+  })
+  render(<ReportPdfDocument report={report} today="26 April 2026" />)
+  expect(screen.getByText(/1\s*=\s*poor.*5\s*=\s*neutral.*10\s*=\s*exceptional/i)).toBeInTheDocument()
+})
+```
+
+- [ ] **Step 16.2: Run, verify failure**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "score legend" 2>&1 | tail -10
+```
+
+Expected: FAIL.
+
+- [ ] **Step 16.3: Add the score legend to the HTML matrix**
+
+In `src/components/CandidateRow.tsx`, find the existing `{c.scores && (...)}` block (around lines 104-119). Replace its opening `<div className="grid grid-cols-2 md:grid-cols-3 gap-6 pt-6 border-t border-[#EAEAEA]">` with a wrapper that includes the legend:
+
+```tsx
+{
+  c.scores && (
+    <div className="space-y-3 pt-6 border-t border-[#EAEAEA]">
+      <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+        Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional
+      </p>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+        {Object.entries(c.scores).map(([key, value]) => (
+          <div key={key} className="space-y-1">
+            <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
+              <span>{formatScoreKey(key)}</span>
+              <span className="font-bold text-[#111111]">{value}/10</span>
+            </div>
+            <div className="h-1 bg-[#EAEAEA] w-full">
+              <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+```
+
+(Note: the inner score loop is unchanged — only the wrapper + legend line are new.)
+
+- [ ] **Step 16.4: Add the score legend to the PDF matrix**
+
+In `src/components/ReportPdfDocument.tsx`, add the legend style:
+
+```typescript
+  scoreLegend: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
+```
+
+Inside the `{c.scores && (...)}` block in `CandidatePdfRow`, just before the existing `<View style={s.scoresBlock}>`, add:
+
+```tsx
+{
+  c.scores && (
+    <View>
+      <Text style={s.scoreLegend}>Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional</Text>
+      <View style={s.scoresBlock}>...existing score grid...</View>
+    </View>
+  )
+}
+```
+
+(Refactor the existing `{c.scores && (<View style={s.scoresBlock}>...)}` to wrap inside a parent View that holds the legend + grid.)
+
+- [ ] **Step 16.5: Run, verify pass**
+
+```bash
+npx jest src/__tests__/components/ReportPdfDocument.test.tsx -t "score legend" 2>&1 | tail -5
+```
+
+Expected: PASS.
+
+- [ ] **Step 16.6: Run full suite**
+
+```bash
+npx tsc --noEmit && npm run test -- --silent 2>&1 | grep -E "Tests:" | tail -1
+```
+
+Expected: PASS.
+
+- [ ] **Step 16.7: Commit**
+
+```bash
+git add src/components/CandidateRow.tsx src/components/ReportPdfDocument.tsx src/__tests__/components/ReportPdfDocument.test.tsx
+git commit -m "fix(ui,pdf): add score legend above the 6-dimension matrix
+
+Score values are 1-10 across 6 dimensions but the customer had
+no anchor — what does 7/10 mean? Adds a one-line legend
+('Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional')
+above the matrix on both HTML and PDF. Cheap legibility win."
+```
+
+---
+
+## Task 17: Regression check + open PR
 
 **Why:** Belt-and-suspenders verification before opening the PR. Defer the manual visual check to the user.
 
 **Files:** None modified.
 
-- [ ] **Step 12.1: Run full test suite**
+- [ ] **Step 17.1: Run full test suite**
 
 ```bash
 npm run test -- --silent 2>&1 | grep -E "Tests:|Test Suites:" | tail -2
 ```
 
-Expected: PASS, count higher than the 191 baseline (added ~20 new tests across Tasks 1-4 + 6-11).
+Expected: PASS, count higher than the 191 baseline (added ~25 new tests across Tasks 1-4 + 6-7 + 9-16).
 
-- [ ] **Step 12.2: Run typecheck**
+- [ ] **Step 17.2: Run typecheck**
 
 ```bash
 npx tsc --noEmit; echo "tsc-exit=$?"
@@ -1511,34 +2204,44 @@ npx tsc --noEmit; echo "tsc-exit=$?"
 
 Expected: `tsc-exit=0`.
 
-- [ ] **Step 12.3: Inspect commit list**
+- [ ] **Step 17.3: Inspect commit list**
 
 ```bash
 git log --oneline main..HEAD
 git diff main..HEAD --stat
 ```
 
-Verify ~10 task commits.
+Verify ~15 task commits (Task 8 was removed; Task 14 ships the inline-badge work).
 
-- [ ] **Step 12.4: Push and open PR**
+- [ ] **Step 17.4: Push and open PR**
 
 ```bash
 git push -u origin pdf-polish 2>&1 | tail -3
 gh pr create --base main --head pdf-polish \
-  --title "PDF parity + prompt polish (etymology, unicorn-brand exclusion, uncertain framing)" \
+  --title "PDF parity + prompt polish + cross-surface design refactor" \
   --body "$(cat <<'EOF'
 ## Summary
 
-Closes the four remaining quality gaps surfaced in the 2026-04-27 sample-report review:
+Closes the remaining quality gaps surfaced in the 2026-04-27 sample-report review and design pass:
 
-- **Generation prompt**: explicitly excludes unicorn / public-company name lookalikes (Brex, Stripe, Notion, Figma, etc.) — closes the BREX-at-position-7 failure mode.
-- **Synthesise prompt**: reframes \`'uncertain'\` as not-positive ('couldn't verify' ≠ 'likely free'); reshapes \`recommendation\` to be strategic context rather than a topPicks restatement.
-- **Etymology grounding**: \`validateEtymologyClaims\` softens 'coined word' / 'invented' rationales when the candidate name appears in a curated 140-name dictionary of established given names (Norse, Germanic, Latin, Greek, Sanskrit, Arabic, Slavic, Celtic, Hebrew). Catches the Sigfred-as-coined-word case.
-- **PDF parity**: surfaces the Phase 2 fields (mechanism, 6-dimension scoring, triadLabel badges), alternates, rejected candidates, and a 3-action 'Take action this week' CTA. PDFs are no longer a strict subset of the HTML.
+**Prompts + server guards**
+- Generation prompt explicitly excludes unicorn / public-company name lookalikes (Brex, Stripe, Notion, Figma, etc.) — closes the BREX-at-position-7 failure mode.
+- Synthesise prompt reframes \`'uncertain'\` as not-positive ('couldn't verify' ≠ 'likely free'); reshapes \`recommendation\` to be strategic context rather than a topPicks restatement.
+- New \`validateEtymologyClaims\` softens 'coined word' / 'invented' rationales when the candidate name appears in a curated 140-name dictionary of established given names (Norse, Germanic, Latin, Greek, Sanskrit, Arabic, Slavic, Celtic, Hebrew). Catches the Sigfred-as-coined-word case.
+
+**PDF feature parity**
+- PDF surfaces the Phase 2 fields (mechanism, 6-dimension scoring), alternates, rejected candidates, and a 3-action 'Take action this week' CTA. PDFs are no longer a strict subset of the HTML.
+
+**Cross-surface design refactor**
+- Risk-color palette unified across HTML and PDF (low = green, moderate = amber, high = red, uncertain = gray) — eliminates the brand-orange overload that visually conflated low-risk with the Top Pick badge and Bold Move triad.
+- 'Preliminary screening — not legal advice' framing promoted to top of page 1 on both surfaces; long-form disclaimer at bottom unchanged.
+- Dedicated Top Picks section dropped — first 3 candidates in the ranked list ARE the top picks, with inline TOP-PICK + triad badge plus reasoning + nextSteps embedded in the same card. Eliminates content duplication across HTML and PDF.
+- Trademark-risk indicator switched from a width-encoded bar to a categorical pill (LOW / MODERATE / HIGH / UNCERTAIN) — clearer semantic encoding.
+- Score matrix now has a one-line legend ('Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional') so 7/10 has an anchor.
 
 ## Test plan
 
-- [x] Full Jest suite (~210 / ~210 passing — ~20 new tests across the four areas)
+- [x] Full Jest suite (~215 / ~215 passing — ~25 new tests across the four areas)
 - [x] \`npx tsc --noEmit\` clean
 - [ ] Manual visual check: render a real report PDF (or use \`DEV_MOCK_PIPELINE=1\` with a fixture that has scores/mechanism/triadLabel/alternates/rejected) and confirm: scoring matrix renders as 3-column grid; triad badges visible next to top picks; alternates render as a dot-separated string under each candidate; FILTERED section renders below candidates; CTA renders before disclaimer.
 
