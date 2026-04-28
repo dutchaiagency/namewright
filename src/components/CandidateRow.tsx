@@ -134,7 +134,7 @@ export function CandidateRow({
                   : c.trademarkRisk === 'moderate'
                     ? 'bg-amber-500 w-[50%]'
                     : c.trademarkRisk === 'low'
-                      ? 'bg-[#FF4F00] w-[15%]'
+                      ? 'bg-emerald-500 w-[15%]'
                       : 'bg-gray-400 w-[15%]'
               }`}
             />
