@@ -133,6 +133,28 @@ const s = StyleSheet.create({
     color: '#5c4a36',
     lineHeight: 1.5,
   },
+  ctaSection: {
+    marginTop: 16,
+    marginBottom: 24,
+    padding: 12,
+    borderWidth: 0.5,
+    borderColor: '#e5e7eb',
+    borderStyle: 'solid',
+    backgroundColor: '#fafafa',
+  },
+  ctaLabel: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 1.5,
+    marginBottom: 8,
+    fontFamily: 'Helvetica-Bold',
+  },
+  ctaItem: {
+    fontSize: 9,
+    color: '#374151',
+    lineHeight: 1.5,
+    marginBottom: 4,
+  },
   disclaimer: {
     fontSize: 7.5,
     color: '#9ca3af',
@@ -335,6 +357,23 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
             <Text style={s.recommendation}>{report.recommendation}</Text>
           </View>
         )}
+
+        <View style={s.ctaSection} wrap={false}>
+          <Text style={s.ctaLabel}>TAKE ACTION THIS WEEK</Text>
+          <Text style={s.ctaItem}>
+            1. Attempt to register the top-pick domain (
+            {report.topPicks[0]?.name ?? 'your top pick'}.io / .co) at a registrar — domain
+            availability changes daily.
+          </Text>
+          <Text style={s.ctaItem}>
+            2. Commission a formal trademark clearance search at IP Australia (or your primary
+            jurisdiction) before filing — typical cost AUD $200-400.
+          </Text>
+          <Text style={s.ctaItem}>
+            3. Take this report to a trademark attorney for a 30-min consult — they&apos;ll work
+            from this rather than starting cold, typically saving 1-2 billable hours.
+          </Text>
+        </View>
 
         <View wrap={false}>
           <Text style={s.disclaimer}>

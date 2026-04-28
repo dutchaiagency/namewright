@@ -137,4 +137,25 @@ describe('ReportPdfDocument', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.queryByText(/^FILTERED|REJECTED/i)).not.toBeInTheDocument()
   })
+
+  it('renders the take-action CTA section after recommendation', () => {
+    render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+    expect(screen.getByText(/take action/i)).toBeInTheDocument()
+    expect(screen.getByText(/register/i)).toBeInTheDocument()
+    expect(screen.getByText(/clearance/i)).toBeInTheDocument()
+  })
+
+  it('CTA references the top pick name', () => {
+    const report = makeReport({
+      topPicks: [{ name: 'Vettaro', reasoning: 'r', nextSteps: 'n' }],
+      candidates: [
+        {
+          ...makeReport().candidates[0],
+          name: 'Vettaro',
+        },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getByText(/Vettaro/)).toBeInTheDocument()
+  })
 })
