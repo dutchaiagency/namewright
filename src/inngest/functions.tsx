@@ -2,7 +2,7 @@ import { renderToBuffer } from '@react-pdf/renderer'
 import { inngest } from './client'
 import { generateReport, getErrorStage } from '@/lib/anthropic'
 import { saveReport, saveReportPdf } from '@/lib/r2'
-import { setJobStatus } from '@/lib/kv'
+import { getJobStatus, setJobStatus } from '@/lib/kv'
 import { notifySlack } from '@/lib/alerts'
 import { ReportPdfDocument } from '@/components/ReportPdfDocument'
 import Anthropic from '@anthropic-ai/sdk'
@@ -42,10 +42,16 @@ export const generateReportJob = inngest.createFunction(
       route: 'inngest-generate',
     })
 
-    // Step 1: Ensure initial status is set
+    // Step 1: Ensure initial status is set. Preserve the startedAt written by
+    // /api/generate so the timeout clock is not reset when the worker starts.
     await step.run('set-initial-status', async () => {
       log.info({ event: 'step_started', step: 'set-initial-status' }, 'step started')
-      await setJobStatus(jobId, { status: 'pending', startedAt: Date.now() })
+      const existing = await getJobStatus(jobId)
+      const preservedStartedAt =
+        existing?.status === 'pending' && existing.startedAt !== undefined
+          ? existing.startedAt
+          : Date.now()
+      await setJobStatus(jobId, { status: 'pending', startedAt: preservedStartedAt })
     })
 
     // Step 2: Generate Report via LLM and verification APIs

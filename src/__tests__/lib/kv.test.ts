@@ -69,6 +69,14 @@ describe('isJobTimedOut', () => {
     expect(isJobTimedOut({ status: 'pending', startedAt }, Date.now())).toBe(true)
   })
 
+  it('times out a dispatch-success/worker-never-started pending job set by /api/generate', () => {
+    // /api/generate writes startedAt before dispatching; if the worker never
+    // picks up the job the pending payload retains that timestamp indefinitely.
+    const startedAt = Date.now() - 11 * 60 * 1000
+    const pendingFromGenerate = { status: 'pending' as const, startedAt }
+    expect(isJobTimedOut(pendingFromGenerate, Date.now())).toBe(true)
+  })
+
   it('respects a custom timeoutMs', () => {
     const startedAt = Date.now() - 2 * 60 * 1000
     expect(isJobTimedOut({ status: 'pending', startedAt }, Date.now(), 60 * 1000)).toBe(true)

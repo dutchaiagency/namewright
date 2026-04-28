@@ -131,8 +131,10 @@ export async function POST(req: Request) {
   const reportId = randomUUID()
 
   try {
-    // Initial status set in Redis so the frontend can immediately start polling
-    await setJobStatus(jobId, { status: 'pending' })
+    // Initial status set in Redis so the frontend can immediately start polling.
+    // startedAt is set here (not in the Inngest worker) so the timeout clock
+    // begins even if the worker never picks up the job.
+    await setJobStatus(jobId, { status: 'pending', startedAt })
 
     await inngest.send({
       name: 'report.generate',

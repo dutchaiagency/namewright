@@ -52,13 +52,41 @@ describe('POST /api/generate', () => {
         }),
       })
     )
-    expect(setJobStatus).toHaveBeenCalledWith(json.jobId, { status: 'pending' })
+    expect(setJobStatus).toHaveBeenCalledWith(json.jobId, {
+      status: 'pending',
+      startedAt: expect.any(Number),
+    })
   })
 
   it('returns 400 when required fields are missing', async () => {
     const req = makeRequest({ description: 'only this' })
     const res = await POST(req)
     expect(res.status).toBe(400)
+  })
+
+  it('sets startedAt before dispatching so timeout fires even if the worker never starts', async () => {
+    let capturedStatus: unknown
+    ;(setJobStatus as jest.Mock).mockImplementation((_jobId: string, payload: unknown) => {
+      capturedStatus = payload
+      return Promise.resolve()
+    })
+    // Dispatch succeeds but we never reach the Inngest worker
+    ;(inngest.send as jest.Mock).mockResolvedValue(undefined)
+
+    const req = makeRequest({
+      description: 'A note-taking app',
+      personality: 'Playful / approachable',
+      constraints: '',
+      geography: 'US-first',
+    })
+    const before = Date.now()
+    await POST(req)
+    const after = Date.now()
+
+    expect(capturedStatus).toMatchObject({ status: 'pending' })
+    const { startedAt } = capturedStatus as { startedAt: number }
+    expect(startedAt).toBeGreaterThanOrEqual(before)
+    expect(startedAt).toBeLessThanOrEqual(after)
   })
 
   it('returns 503 if inngest dispatch fails', async () => {
