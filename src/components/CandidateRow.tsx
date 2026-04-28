@@ -160,24 +160,21 @@ export function CandidateRow({
       {/* Matrix Visualization */}
       <div className="space-y-4 pt-6 border-t border-[#EAEAEA]">
         {/* Trademark Risk */}
-        <div>
-          <div className="flex justify-between items-center text-[10px] mono uppercase tracking-widest mb-2">
-            <span className="text-[#787774]">Trademark Risk</span>
-            <span className="font-bold text-[#111111] uppercase">{c.trademarkRisk}</span>
-          </div>
-          <div className="w-full h-1.5 bg-[#EAEAEA] rounded-full overflow-hidden">
-            <div
-              className={`h-full ${
-                c.trademarkRisk === 'high'
-                  ? 'bg-red-500 w-[85%]'
-                  : c.trademarkRisk === 'moderate'
-                    ? 'bg-amber-500 w-[50%]'
-                    : c.trademarkRisk === 'low'
-                      ? 'bg-emerald-500 w-[15%]'
-                      : 'bg-gray-400 w-[15%]'
-              }`}
-            />
-          </div>
+        <div className="flex items-center justify-between text-[10px] mono uppercase tracking-widest">
+          <span className="text-[#787774]">Trademark risk</span>
+          <span
+            className={`inline-block px-2 py-0.5 rounded-sm font-bold ${
+              c.trademarkRisk === 'high'
+                ? 'bg-red-100 text-red-700'
+                : c.trademarkRisk === 'moderate'
+                  ? 'bg-amber-100 text-amber-800'
+                  : c.trademarkRisk === 'low'
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-gray-100 text-gray-600'
+            }`}
+          >
+            {c.trademarkRisk}
+          </span>
         </div>
 
         {/* Domain Status */}

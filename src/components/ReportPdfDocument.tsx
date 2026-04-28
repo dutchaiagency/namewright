@@ -10,13 +10,6 @@ function deriveUsability(c: ReportData['candidates'][number]): 'usable' | 'consi
     : 'considered'
 }
 
-const RISK_COLORS: Record<string, string> = {
-  low: '#16a34a',
-  moderate: '#d97706',
-  high: '#dc2626',
-  uncertain: '#9ca3af',
-}
-
 const DOMAIN_COLORS: Record<string, string> = {
   available: '#16a34a',
   taken: '#dc2626',
@@ -67,9 +60,25 @@ const s = StyleSheet.create({
     borderBottomColor: '#f3f4f6',
     borderBottomStyle: 'solid',
   },
-  candidateHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  candidateHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   candidateName: { fontSize: 11, fontFamily: 'Helvetica-Bold', color: '#111827' },
   candidateStyle: { fontSize: 7, color: '#9ca3af', letterSpacing: 1 },
+  riskPill: {
+    fontSize: 7,
+    fontFamily: 'Helvetica-Bold',
+    letterSpacing: 0.8,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  riskPillLow: { backgroundColor: '#dcfce7', color: '#166534' },
+  riskPillModerate: { backgroundColor: '#fef3c7', color: '#92400e' },
+  riskPillHigh: { backgroundColor: '#fee2e2', color: '#991b1b' },
+  riskPillUncertain: { backgroundColor: '#f3f4f6', color: '#6b7280' },
   topPickBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -282,8 +291,19 @@ function CandidatePdfRow({
         <Text style={s.candidateName}>
           {String(rank).padStart(2, '0')}. {c.name}
         </Text>
-        <Text style={[s.candidateStyle, { color: RISK_COLORS[c.trademarkRisk] ?? '#9ca3af' }]}>
-          {c.trademarkRisk.toUpperCase()} RISK
+        <Text
+          style={[
+            s.riskPill,
+            c.trademarkRisk === 'low'
+              ? s.riskPillLow
+              : c.trademarkRisk === 'moderate'
+                ? s.riskPillModerate
+                : c.trademarkRisk === 'high'
+                  ? s.riskPillHigh
+                  : s.riskPillUncertain,
+          ]}
+        >
+          {c.trademarkRisk.toUpperCase()}
         </Text>
       </View>
       <Text style={s.candidateRationale}>{c.rationale}</Text>

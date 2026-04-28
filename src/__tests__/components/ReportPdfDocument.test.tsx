@@ -191,4 +191,13 @@ describe('ReportPdfDocument', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.queryByText(/^TOP PICKS$/i)).not.toBeInTheDocument()
   })
+
+  it('renders the trademark risk as a categorical pill (not inline text)', () => {
+    const report = makeReport({
+      candidates: [{ ...makeReport().candidates[0], trademarkRisk: 'high' as const }],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getByText('HIGH')).toBeInTheDocument()
+    expect(screen.queryByText(/HIGH RISK/)).not.toBeInTheDocument()
+  })
 })
