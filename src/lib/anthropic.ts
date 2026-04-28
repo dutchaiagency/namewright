@@ -579,6 +579,182 @@ export function validateGroundedMarks(
   }
 }
 
+// Common given names from major naming traditions. Not exhaustive — focused
+// on names the LLM has historically claimed are 'coined'/'invented' when
+// they're actually established. Lowercased for case-insensitive match.
+//
+// Sources: Behind the Name (popularity-ranked names by tradition), Norse +
+// Germanic + Latin + Greek + Sanskrit + Arabic + Slavic given names.
+// Multiple spellings of the same name (Sigfred / Sigfrid / Siegfried) are
+// enumerated explicitly since lookup is a Set.has against the literal
+// candidate string.
+//
+// Last reviewed: 2026-04. Review quarterly against name_etymology_mismatch
+// telemetry — add names the LLM is mis-classifying; trim names that don't
+// fire.
+const KNOWN_GIVEN_NAMES = new Set([
+  // Norse / Germanic / Old English
+  'sigfred',
+  'sigfrid',
+  'siegfried',
+  'sigurd',
+  'olaf',
+  'erik',
+  'bjorn',
+  'ragnar',
+  'odin',
+  'thor',
+  'freya',
+  'astrid',
+  'ingrid',
+  'helga',
+  'gunther',
+  'ludwig',
+  'wilhelm',
+  'friedrich',
+  'arnold',
+  'edmund',
+  'edwin',
+  'edward',
+  'alfred',
+  // Latin / Roman
+  'marcus',
+  'lucius',
+  'octavius',
+  'aurelius',
+  'cassius',
+  'julius',
+  'augustus',
+  'antonius',
+  'cornelius',
+  'felix',
+  'maximus',
+  'silvius',
+  'vincentius',
+  'lucia',
+  'julia',
+  'livia',
+  'aurelia',
+  'flavia',
+  'octavia',
+  // Greek
+  'alexander',
+  'demetrius',
+  'nikolaos',
+  'theodore',
+  'constantine',
+  'leonidas',
+  'achilles',
+  'aristotle',
+  'apollo',
+  'orion',
+  'helios',
+  'cassandra',
+  'penelope',
+  'persephone',
+  'andromeda',
+  'athena',
+  'artemis',
+  // Sanskrit / Indic
+  'arjun',
+  'krishna',
+  'ravi',
+  'rohan',
+  'aryan',
+  'rohit',
+  'siddharth',
+  'priya',
+  'maya',
+  'divya',
+  'ananya',
+  'aditi',
+  // Arabic
+  'omar',
+  'rashid',
+  'tariq',
+  'amir',
+  'hassan',
+  'farhan',
+  'kamal',
+  'aisha',
+  'fatima',
+  'zara',
+  'leila',
+  'noor',
+  // Slavic
+  'vladimir',
+  'dmitri',
+  'mikhail',
+  'sergei',
+  'pavel',
+  'boris',
+  'andrei',
+  'natasha',
+  'anastasia',
+  'svetlana',
+  'irina',
+  'olga',
+  // Celtic / Irish / Scottish
+  'cormac',
+  'declan',
+  'finbar',
+  'eamon',
+  'oisin',
+  'cian',
+  'finn',
+  'siobhan',
+  'aoife',
+  'niamh',
+  'maeve',
+  // Hebrew
+  'avram',
+  'elias',
+  'gabriel',
+  'micah',
+  'samuel',
+  'reuben',
+  'simeon',
+  'sarah',
+  'rachel',
+  'rebekah',
+  'leah',
+])
+
+// Phrases the LLM uses when claiming a name is invented/coined. Matched
+// against the rationale text; if any matches AND the candidate name is
+// in KNOWN_GIVEN_NAMES, the rationale gets a softening clarifier.
+const CLAIMED_INVENTED_RE =
+  /\b(?:fully|purely)?\s*(?:coined|invented)\s*(?:word|term|name|form)?\b/i
+
+const ETYMOLOGY_SOFTENING_NOTE =
+  ' (Note: while the rationale describes this as coined, the form is also an established given name in one or more naming traditions — relevant context for trademark distinctiveness, since given names face higher refusal rates than fully invented marks.)'
+
+/**
+ * Detects rationales that claim 'coined' / 'invented' for candidate names
+ * that are in fact established given names. Appends a softening clarifier
+ * to the rationale and emits a `name_etymology_mismatch` telemetry warn.
+ *
+ * Starter implementation — uses a hardcoded dictionary. A future iteration
+ * could swap to an LLM-grounded etymology check; today's dictionary catches
+ * the Sigfred-class failure mode without adding cost or latency.
+ */
+export function validateEtymologyClaims(report: ReportData): void {
+  for (const c of report.candidates) {
+    const lowered = c.name.toLowerCase()
+    if (!KNOWN_GIVEN_NAMES.has(lowered)) continue
+    if (!CLAIMED_INVENTED_RE.test(c.rationale)) continue
+    logger.warn(
+      {
+        name: c.name,
+        rationale: c.rationale.slice(0, 100),
+        event: 'name_etymology_mismatch',
+      },
+      'rationale claims coined/invented for a name that exists as a given name'
+    )
+    c.rationale = c.rationale.trimEnd() + ETYMOLOGY_SOFTENING_NOTE
+  }
+}
+
 function isUnusableCandidate(c: {
   domains: { tlds: Record<string, string> }
   usability?: 'usable' | 'considered'
@@ -877,6 +1053,11 @@ export async function inferNiceClass(
   }
 }
 
+// The unicorn-name exclusion list inside this prompt (Brex, Stripe, Notion,
+// Figma, Linear, Vercel, Anthropic, OpenAI, Datadog, Snowflake, Databricks,
+// Atlassian, Canva) is hand-curated and review-quarterly. Add new names when
+// telemetry shows the LLM generating obvious lookalikes; trim names that
+// have faded from cultural relevance. Last reviewed: 2026-04.
 const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 16-20 brand name candidates for the product described.
 
 # Instructions
@@ -887,7 +1068,8 @@ const GENERATE_CANDIDATES_PROMPT = `You are a brand naming specialist. Generate 
   - "Playful / approachable" or "Bold / contrarian" → favour invented and metaphorical
   - "Premium / refined" → favour invented and compound
 - No two candidates should sound phonetically similar or share the same root word — spread across the full style spectrum.
-- Each name must be: pronounceable, distinctive, not too close to famous brands, not generic.
+- Each name must be: pronounceable, distinctive, not generic.
+- Exclude names that belong to or visually echo well-known unicorn or public companies — e.g. Brex, Stripe, Notion, Figma, Linear, Vercel, Anthropic, OpenAI, Datadog, Snowflake, Databricks, Atlassian, Canva. Not just exact matches: names that share a recognisable phonetic or orthographic shape with these are out (e.g. "BREX" is a Brex Inc. mark held across Class 9/35/36/39/41/42/43, and any 4-letter consonant-cluster acronym in this space invites confusion).
 - Exclude names that would be unregisterable as trademarks:
   - No names whose primary meaning describes what the product does or the category it belongs to (e.g. "FastPay" for a payment app, "CloudStore" for cloud storage) — trademark offices refuse these as merely descriptive. Note: "descriptive" as a naming style means evocative or suggestive, not literal; a name that hints at a benefit is registerable, a name that states the function is not.
   - No laudatory terms used alone (e.g. "Best", "Premium", "Superior", "Elite") — trademark offices refuse these as merely self-congratulatory
@@ -1086,6 +1268,8 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
   - MUST be ranked at the bottom of the candidates array.
   - MUST have their rationale prefixed with exactly: "Domain unavailable — naming inspiration only. " followed by the normal 2-3 sentence rationale.
   - MUST NEVER appear in topPicks, regardless of trademark safety or strategic fit.
+- 'uncertain' is NOT a positive signal — it means the system couldn't verify the TLD's status, NOT that the domain is likely free. Never recommend a candidate primarily because its TLDs are uncertain. Prefer candidates where at least one TLD is confidently 'available' or 'for_sale'. If every usable candidate has only uncertain TLDs, say so plainly in the recommendation rather than framing the uncertainty as opportunity.
+- The 'recommendation' field is strategic context the top picks alone don't convey — namespace pressure (is this a crowded category?), filing-order tradeoffs (which jurisdiction first?), when to revisit (e.g. 'come back in 6 months once revenue justifies a Madrid Protocol filing'). Do NOT restate the top picks; the customer just read those. 1-2 sentences max.
 - Rank the full candidates array from most to least viable. Viability is determined by this priority order: (1) usability — unusable candidates always rank last; (2) trademark risk — low beats moderate beats uncertain beats high; (3) domain availability — more confirmed-available TLDs beats more uncertain TLDs beats more taken TLDs (never treat "uncertain" as a positive signal, it means we couldn't confirm); (4) strategic fit with the brand personality.
 - Write actionable nextSteps for each topPick. Scope is limited to trademark and domain actions only — e.g. "File USPTO application in Nice Class 42", "Register acmely.io immediately", "Commission a clearance search before filing". Do not include marketing, product, or business advice.
 
@@ -1295,7 +1479,8 @@ Produce the final brand name report as JSON.`
                   },
                   recommendation: {
                     type: 'string',
-                    description: '1-2 sentences on the top 1-2 to pursue first',
+                    description:
+                      "1-2 sentences of strategic context the top picks alone don't convey (namespace pressure, filing-order tradeoffs, when to revisit). Do NOT restate the top picks.",
                   },
                   tightNamespaceNote: {
                     type: 'string',
@@ -1479,6 +1664,7 @@ Produce the final brand name report as JSON.`
     // doesn't appear in the verified input conflicts. Telemetry-only for now;
     // upgrade to strip/retry once we have prod hallucination-rate data.
     validateGroundedMarks(report, verified)
+    validateEtymologyClaims(report)
     return report
   } catch (err) {
     rethrowAnthropicError(err)

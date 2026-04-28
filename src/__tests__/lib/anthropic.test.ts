@@ -32,6 +32,7 @@ import {
   extractCitedMarks,
   validateGroundedMarks,
   validateStyleDistribution,
+  validateEtymologyClaims,
 } from '@/lib/anthropic'
 import type { ReportData } from '@/lib/types'
 import logger from '@/lib/logger'
@@ -549,6 +550,26 @@ describe('generateCandidates', () => {
     ).rejects.toThrow(/homoglyph-prone/)
     expect(mockCreate).toHaveBeenCalledTimes(2)
   })
+
+  it('GENERATE_CANDIDATES_PROMPT excludes unicorn-brand-name lookalikes', async () => {
+    mockCreate = jest.fn().mockResolvedValue(
+      makeToolResponse('record_candidates', {
+        candidates: VALID_PROPOSALS,
+        filteredCandidates: MOCK_FILTERED_CANDIDATES,
+      })
+    )
+    await generateCandidates({
+      description: 'x',
+      personality: 'Serious / technical',
+      geography: 'Global',
+      nameType: 'company',
+      tlds: ['com'],
+    })
+
+    const systemPrompt = mockCreate.mock.calls[0][0].system as string
+    expect(systemPrompt).toMatch(/unicorn|public companies|Brex|Stripe|Notion|Figma/i)
+    expect(systemPrompt).toMatch(/visually echo|lookalike|too close to/i)
+  })
 })
 
 import type { TrademarkCheckResult } from '@/lib/signa'
@@ -635,6 +656,58 @@ describe('synthesiseReport', () => {
     expect(callArgs.messages[0].content).toContain('Brand0')
     expect(callArgs.messages[0].content).toContain('Conflicts: none found')
     expect(callArgs.messages[0].content).toContain('TLD com: available')
+  })
+
+  it('SYNTHESISE_REPORT_PROMPT explicitly frames uncertain as not-positive', async () => {
+    mockCreate = jest.fn().mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [],
+        topPicks: [],
+      })
+    )
+    await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Global',
+        nameType: 'company',
+        tlds: ['com'],
+      },
+      []
+    ).catch(() => {})
+
+    const systemPrompt = mockCreate.mock.calls[0][0].system as string
+    expect(systemPrompt).toMatch(/'uncertain' is NOT a positive signal/i)
+    expect(systemPrompt).toMatch(/couldn't verify/i)
+  })
+
+  it('SYNTHESISE_REPORT_PROMPT instructs recommendation to be strategic, not a topPicks restatement', async () => {
+    mockCreate = jest.fn().mockResolvedValue(
+      makeToolResponse('record_report', {
+        summary: '.',
+        recommendation: '.',
+        rejectedCandidates: [],
+        candidates: [],
+        topPicks: [],
+      })
+    )
+    await synthesiseReport(
+      {
+        description: 'x',
+        personality: 'Serious / technical',
+        geography: 'Global',
+        nameType: 'company',
+        tlds: ['com'],
+      },
+      []
+    ).catch(() => {})
+
+    const systemPrompt = mockCreate.mock.calls[0][0].system as string
+    expect(systemPrompt).toMatch(/strategic context/i)
+    expect(systemPrompt).toMatch(/do not restate|don't restate/i)
   })
 
   it('throws when model does not call the expected tool', async () => {
@@ -1641,6 +1714,82 @@ describe('validateGroundedMarks', () => {
     expect(report.candidates[0].trademarkNotes).toBe(
       'Active conflicts: BREX, USPTO. No other live marks.'
     )
+  })
+})
+
+describe('validateEtymologyClaims', () => {
+  let warnSpy: jest.SpyInstance
+
+  beforeEach(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const logger = require('@/lib/logger').default
+    warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warnSpy.mockRestore()
+  })
+
+  function makeReport(name: string, rationale: string): ReportData {
+    return {
+      summary: 'x',
+      candidates: [
+        {
+          name,
+          style: 'invented',
+          rationale,
+          trademarkRisk: 'low',
+          trademarkNotes: 'No conflicts.',
+          domains: { tlds: { com: 'available' }, alternates: [] },
+        },
+      ],
+      topPicks: [{ name, reasoning: 'r', nextSteps: 's' }],
+      recommendation: 'x',
+    }
+  }
+
+  it('softens a "coined word" claim when the name is a known given name', () => {
+    const report = makeReport(
+      'Sigfred',
+      'A coined word that subtly references trademark signal and Germanic peace.'
+    )
+    validateEtymologyClaims(report)
+
+    // Anchored assertions on two specific phrases — both must drift simultaneously
+    // for the test to silently pass when the softening note has been mangled.
+    expect(report.candidates[0].rationale).toContain('established given name')
+    expect(report.candidates[0].rationale).toContain('higher refusal rates')
+    const calls = warnSpy.mock.calls.filter((c) => c[0]?.event === 'name_etymology_mismatch')
+    expect(calls).toHaveLength(1)
+    expect(calls[0][0].name).toBe('Sigfred')
+  })
+
+  it('does not soften when the rationale does not claim coined/invented', () => {
+    const report = makeReport('Sigfred', 'A short, memorable two-syllable Nordic feel.')
+    const before = report.candidates[0].rationale
+    validateEtymologyClaims(report)
+    expect(report.candidates[0].rationale).toBe(before)
+  })
+
+  it('does not soften when the name is not in the dictionary', () => {
+    const report = makeReport('Zqfwxvtbrx', 'A fully coined word with no established meaning.')
+    const before = report.candidates[0].rationale
+    validateEtymologyClaims(report)
+    expect(report.candidates[0].rationale).toBe(before)
+  })
+
+  it('matches "fully invented" / "purely coined" / "fully coined" / "invented term" patterns', () => {
+    for (const phrase of [
+      'A fully invented word with no roots.',
+      'Purely coined for distinctiveness.',
+      'Fully coined and orthographically distinct.',
+      'An invented term with no recognisable roots.',
+    ]) {
+      const report = makeReport('Marcus', phrase)
+      validateEtymologyClaims(report)
+      expect(report.candidates[0].rationale).toContain('established given name')
+      expect(report.candidates[0].rationale).toContain('higher refusal rates')
+    }
   })
 })
 

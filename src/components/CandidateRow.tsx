@@ -22,12 +22,14 @@ export function CandidateRow({
   c,
   index,
   previewLocked = false,
+  topPick,
 }: {
   c: Candidate
   index: number
   previewLocked?: boolean
+  topPick?: { reasoning: string; nextSteps: string }
 }) {
-  const isTopPick = index === 0
+  const isTopPick = !!topPick
   const isConsidered =
     (c.usability ??
       (Object.values(c.domains.tlds).some((s) => s === 'available' || s === 'for_sale')
@@ -54,8 +56,25 @@ export function CandidateRow({
           )}
         </div>
         {isTopPick && !isConsidered && (
-          <div className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter shrink-0">
-            Top Pick
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter">
+              Top Pick
+            </span>
+            {c.triadLabel === 'safe' && (
+              <span className="bg-[#EAEAEA] text-[#111111] px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+                The Safe Bet
+              </span>
+            )}
+            {c.triadLabel === 'bold' && (
+              <span className="bg-[#FF4F00] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+                The Bold Move
+              </span>
+            )}
+            {c.triadLabel === 'best' && (
+              <span className="bg-[#111111] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+                Best All-Rounder
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -70,6 +89,26 @@ export function CandidateRow({
             </span>
             {c.mechanism}
           </p>
+        )}
+
+        {topPick && (
+          <div
+            className="space-y-3 mt-4 pt-4"
+            style={{ borderTop: '1px solid var(--color-border)' }}
+          >
+            <div>
+              <span className="mono text-[10px] tracking-widest uppercase text-[#111111] mb-1 block">
+                Why this pick
+              </span>
+              <p className="text-sm leading-relaxed text-[#787774]">{topPick.reasoning}</p>
+            </div>
+            <div>
+              <span className="mono text-[10px] tracking-widest uppercase text-[#111111] mb-1 block">
+                Next steps
+              </span>
+              <p className="text-sm leading-relaxed text-[#787774]">{topPick.nextSteps}</p>
+            </div>
+          </div>
         )}
       </div>
 
@@ -103,42 +142,44 @@ export function CandidateRow({
 
       {/* New Scores Matrix Section */}
       {c.scores && (
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-6 pt-6 border-t border-[#EAEAEA]">
-          {Object.entries(c.scores).map(([key, value]) => (
-            <div key={key} className="space-y-1">
-              <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
-                <span>{formatScoreKey(key)}</span>
-                <span className="font-bold text-[#111111]">{value}/10</span>
+        <div className="space-y-3 pt-6 border-t border-[#EAEAEA]">
+          <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+            Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional
+          </p>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+            {Object.entries(c.scores).map(([key, value]) => (
+              <div key={key} className="space-y-1">
+                <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
+                  <span>{formatScoreKey(key)}</span>
+                  <span className="font-bold text-[#111111]">{value}/10</span>
+                </div>
+                <div className="h-1 bg-[#EAEAEA] w-full">
+                  <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
+                </div>
               </div>
-              <div className="h-1 bg-[#EAEAEA] w-full">
-                <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
       {/* Matrix Visualization */}
       <div className="space-y-4 pt-6 border-t border-[#EAEAEA]">
         {/* Trademark Risk */}
-        <div>
-          <div className="flex justify-between items-center text-[10px] mono uppercase tracking-widest mb-2">
-            <span className="text-[#787774]">Trademark Risk</span>
-            <span className="font-bold text-[#111111] uppercase">{c.trademarkRisk}</span>
-          </div>
-          <div className="w-full h-1.5 bg-[#EAEAEA] rounded-full overflow-hidden">
-            <div
-              className={`h-full ${
-                c.trademarkRisk === 'high'
-                  ? 'bg-red-500 w-[85%]'
-                  : c.trademarkRisk === 'moderate'
-                    ? 'bg-amber-500 w-[50%]'
-                    : c.trademarkRisk === 'low'
-                      ? 'bg-[#FF4F00] w-[15%]'
-                      : 'bg-gray-400 w-[15%]'
-              }`}
-            />
-          </div>
+        <div className="flex items-center justify-between text-[10px] mono uppercase tracking-widest">
+          <span className="text-[#787774]">Trademark risk</span>
+          <span
+            className={`inline-block px-2 py-0.5 rounded-sm font-bold ${
+              c.trademarkRisk === 'high'
+                ? 'bg-red-100 text-red-700'
+                : c.trademarkRisk === 'moderate'
+                  ? 'bg-amber-100 text-amber-800'
+                  : c.trademarkRisk === 'low'
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-gray-100 text-gray-600'
+            }`}
+          >
+            {c.trademarkRisk}
+          </span>
         </div>
 
         {/* Domain Status */}
