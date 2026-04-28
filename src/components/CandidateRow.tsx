@@ -142,18 +142,23 @@ export function CandidateRow({
 
       {/* New Scores Matrix Section */}
       {c.scores && (
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-6 pt-6 border-t border-[#EAEAEA]">
-          {Object.entries(c.scores).map(([key, value]) => (
-            <div key={key} className="space-y-1">
-              <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
-                <span>{formatScoreKey(key)}</span>
-                <span className="font-bold text-[#111111]">{value}/10</span>
+        <div className="space-y-3 pt-6 border-t border-[#EAEAEA]">
+          <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+            Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional
+          </p>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+            {Object.entries(c.scores).map(([key, value]) => (
+              <div key={key} className="space-y-1">
+                <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
+                  <span>{formatScoreKey(key)}</span>
+                  <span className="font-bold text-[#111111]">{value}/10</span>
+                </div>
+                <div className="h-1 bg-[#EAEAEA] w-full">
+                  <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
+                </div>
               </div>
-              <div className="h-1 bg-[#EAEAEA] w-full">
-                <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 

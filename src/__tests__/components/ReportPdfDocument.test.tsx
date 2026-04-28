@@ -200,4 +200,26 @@ describe('ReportPdfDocument', () => {
     expect(screen.getByText('HIGH')).toBeInTheDocument()
     expect(screen.queryByText(/HIGH RISK/)).not.toBeInTheDocument()
   })
+
+  it('renders a one-line score legend above the scoring matrix when scores present', () => {
+    const report = makeReport({
+      candidates: [
+        {
+          ...makeReport().candidates[0],
+          scores: {
+            nameQuality: 8,
+            strategicFit: 7,
+            trademarkSignal: 9,
+            domainSignal: 8,
+            differentiation: 7,
+            expansionPotential: 6,
+          },
+        },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(
+      screen.getByText(/1\s*=\s*poor.*5\s*=\s*neutral.*10\s*=\s*exceptional/i)
+    ).toBeInTheDocument()
+  })
 })

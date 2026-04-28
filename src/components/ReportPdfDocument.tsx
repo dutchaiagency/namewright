@@ -230,6 +230,12 @@ const s = StyleSheet.create({
   scoreValue: { color: '#111827', fontFamily: 'Helvetica-Bold' },
   scoreBarTrack: { height: 2, backgroundColor: '#EAEAEA', marginTop: 2 },
   scoreBarFill: { height: 2, backgroundColor: '#FF4F00' },
+  scoreLegend: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
   alternatesBlock: { marginTop: 4 },
   alternatesLabel: {
     fontSize: 7,
@@ -321,18 +327,21 @@ function CandidatePdfRow({
         </View>
       )}
       {c.scores && (
-        <View style={s.scoresBlock}>
-          {Object.entries(c.scores).map(([key, value]) => (
-            <View key={key} style={s.scoreItem}>
-              <View style={s.scoreLabelRow}>
-                <Text style={s.scoreLabel}>{formatScoreKey(key)}</Text>
-                <Text style={s.scoreValue}>{value}/10</Text>
+        <View>
+          <Text style={s.scoreLegend}>Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional</Text>
+          <View style={s.scoresBlock}>
+            {Object.entries(c.scores).map(([key, value]) => (
+              <View key={key} style={s.scoreItem}>
+                <View style={s.scoreLabelRow}>
+                  <Text style={s.scoreLabel}>{formatScoreKey(key)}</Text>
+                  <Text style={s.scoreValue}>{value}/10</Text>
+                </View>
+                <View style={s.scoreBarTrack}>
+                  <View style={[s.scoreBarFill, { width: `${(value as number) * 10}%` }]} />
+                </View>
               </View>
-              <View style={s.scoreBarTrack}>
-                <View style={[s.scoreBarFill, { width: `${(value as number) * 10}%` }]} />
-              </View>
-            </View>
-          ))}
+            ))}
+          </View>
         </View>
       )}
       <View style={s.trademarkRow}>
