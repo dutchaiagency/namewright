@@ -22,12 +22,14 @@ export function CandidateRow({
   c,
   index,
   previewLocked = false,
+  topPick,
 }: {
   c: Candidate
   index: number
   previewLocked?: boolean
+  topPick?: { reasoning: string; nextSteps: string }
 }) {
-  const isTopPick = index === 0
+  const isTopPick = !!topPick
   const isConsidered =
     (c.usability ??
       (Object.values(c.domains.tlds).some((s) => s === 'available' || s === 'for_sale')
@@ -54,8 +56,25 @@ export function CandidateRow({
           )}
         </div>
         {isTopPick && !isConsidered && (
-          <div className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter shrink-0">
-            Top Pick
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter">
+              Top Pick
+            </span>
+            {c.triadLabel === 'safe' && (
+              <span className="bg-[#EAEAEA] text-[#111111] px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+                The Safe Bet
+              </span>
+            )}
+            {c.triadLabel === 'bold' && (
+              <span className="bg-[#FF4F00] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+                The Bold Move
+              </span>
+            )}
+            {c.triadLabel === 'best' && (
+              <span className="bg-[#111111] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+                Best All-Rounder
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -70,6 +89,26 @@ export function CandidateRow({
             </span>
             {c.mechanism}
           </p>
+        )}
+
+        {topPick && (
+          <div
+            className="space-y-3 mt-4 pt-4"
+            style={{ borderTop: '1px solid var(--color-border)' }}
+          >
+            <div>
+              <span className="mono text-[10px] tracking-widest uppercase text-[#111111] mb-1 block">
+                Why this pick
+              </span>
+              <p className="text-sm leading-relaxed text-[#787774]">{topPick.reasoning}</p>
+            </div>
+            <div>
+              <span className="mono text-[10px] tracking-widest uppercase text-[#111111] mb-1 block">
+                Next steps
+              </span>
+              <p className="text-sm leading-relaxed text-[#787774]">{topPick.nextSteps}</p>
+            </div>
+          </div>
         )}
       </div>
 

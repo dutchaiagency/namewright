@@ -60,23 +60,6 @@ const s = StyleSheet.create({
     marginBottom: 12,
   },
   summary: { fontSize: 13, color: '#111827', lineHeight: 1.55, fontFamily: 'Helvetica-Bold' },
-  pickRow: { flexDirection: 'row', marginBottom: 14 },
-  pickNum: {
-    fontSize: 8,
-    fontFamily: 'Helvetica-Bold',
-    color: '#111827',
-    width: 20,
-    paddingTop: 1,
-  },
-  pickName: { fontSize: 12, fontFamily: 'Helvetica-Bold', color: '#111827', marginBottom: 4 },
-  pickBody: { fontSize: 8.5, color: '#6b7280', lineHeight: 1.55 },
-  pickStepLabel: {
-    fontSize: 7,
-    color: '#9ca3af',
-    letterSpacing: 1.2,
-    marginTop: 7,
-    marginBottom: 2,
-  },
   candidateRow: {
     marginBottom: 14,
     paddingBottom: 14,
@@ -87,6 +70,45 @@ const s = StyleSheet.create({
   candidateHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   candidateName: { fontSize: 11, fontFamily: 'Helvetica-Bold', color: '#111827' },
   candidateStyle: { fontSize: 7, color: '#9ca3af', letterSpacing: 1 },
+  topPickBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  topPickBadge: {
+    fontSize: 6,
+    fontFamily: 'Helvetica-Bold',
+    letterSpacing: 0.5,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    backgroundColor: '#FF4F00',
+    color: '#ffffff',
+    marginRight: 6,
+  },
+  triadBadge: {
+    fontSize: 6,
+    fontFamily: 'Helvetica-Bold',
+    letterSpacing: 0.5,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  triadSafe: { backgroundColor: '#EAEAEA', color: '#111111' },
+  triadBold: { backgroundColor: '#FF4F00', color: '#ffffff' },
+  triadBest: { backgroundColor: '#111111', color: '#ffffff' },
+  topPickReason: {
+    fontSize: 8.5,
+    color: '#374151',
+    lineHeight: 1.55,
+    marginTop: 6,
+    fontFamily: 'Helvetica-Oblique',
+  },
+  topPickStepsLabel: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 1.2,
+    marginTop: 6,
+    marginBottom: 2,
+  },
   candidateRationale: { fontSize: 8.5, color: '#6b7280', lineHeight: 1.55, marginBottom: 5 },
   mechanismBlock: {
     marginTop: 4,
@@ -233,9 +255,29 @@ function formatScoreKey(key: string): string {
     .trim()
 }
 
-function CandidatePdfRow({ c, rank }: { c: ReportData['candidates'][number]; rank: number }) {
+function CandidatePdfRow({
+  c,
+  rank,
+  topPick,
+}: {
+  c: ReportData['candidates'][number]
+  rank: number
+  topPick?: { reasoning: string; nextSteps: string }
+}) {
   return (
     <View key={c.name} style={s.candidateRow} wrap={false}>
+      {topPick && (
+        <View style={s.topPickBadgeRow}>
+          <Text style={s.topPickBadge}>TOP PICK</Text>
+          {c.triadLabel === 'safe' && <Text style={[s.triadBadge, s.triadSafe]}>THE SAFE BET</Text>}
+          {c.triadLabel === 'bold' && (
+            <Text style={[s.triadBadge, s.triadBold]}>THE BOLD MOVE</Text>
+          )}
+          {c.triadLabel === 'best' && (
+            <Text style={[s.triadBadge, s.triadBest]}>BEST ALL-ROUNDER</Text>
+          )}
+        </View>
+      )}
       <View style={s.candidateHeader}>
         <Text style={s.candidateName}>
           {String(rank).padStart(2, '0')}. {c.name}
@@ -245,6 +287,13 @@ function CandidatePdfRow({ c, rank }: { c: ReportData['candidates'][number]; ran
         </Text>
       </View>
       <Text style={s.candidateRationale}>{c.rationale}</Text>
+      {topPick && (
+        <View>
+          <Text style={s.topPickReason}>{topPick.reasoning}</Text>
+          <Text style={s.topPickStepsLabel}>NEXT STEPS</Text>
+          <Text style={s.topPickReason}>{topPick.nextSteps}</Text>
+        </View>
+      )}
       {c.mechanism && (
         <View style={s.mechanismBlock}>
           <Text style={s.mechanismLabel}>MECHANISM</Text>
@@ -321,31 +370,14 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
           </View>
         )}
 
-        {report.topPicks.length > 0 && (
-          <View style={s.section}>
-            <Text style={s.sectionLabel}>TOP PICKS</Text>
-            <View style={s.divider} />
-            {report.topPicks.map((pick, i) => (
-              <View key={pick.name} style={s.pickRow} wrap={false}>
-                <Text style={s.pickNum}>{String(i + 1).padStart(2, '0')}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.pickName}>{pick.name}</Text>
-                  <Text style={s.pickBody}>{pick.reasoning}</Text>
-                  <Text style={s.pickStepLabel}>NEXT STEPS</Text>
-                  <Text style={s.pickBody}>{pick.nextSteps}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
-
         {usable.length > 0 && (
           <View style={s.section}>
             <Text style={s.sectionLabel}>AVAILABLE NOW — {usable.length}</Text>
             <View style={s.divider} />
-            {usable.map((c, i) => (
-              <CandidatePdfRow key={c.name} c={c} rank={i + 1} />
-            ))}
+            {usable.map((c, i) => {
+              const topPick = report.topPicks.find((p) => p.name === c.name)
+              return <CandidatePdfRow key={c.name} c={c} rank={i + 1} topPick={topPick} />
+            })}
           </View>
         )}
 

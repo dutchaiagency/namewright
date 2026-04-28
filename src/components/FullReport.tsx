@@ -70,88 +70,10 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
         </aside>
       </section>
 
-      {report.topPicks.length > 0 && (
-        <section className="mb-14">
-          <p
-            className="mono text-[10px] tracking-widest uppercase mb-6"
-            style={{ color: 'var(--color-text-4)' }}
-          >
-            Top picks
-          </p>
-          <div>
-            {report.topPicks.map((pick, i) => {
-              const candidate = report.candidates.find((c) => c.name === pick.name)
-              const triadLabel = candidate?.triadLabel
-
-              return (
-                <div
-                  key={pick.name}
-                  className="py-5 flex gap-6 reveal-item"
-                  style={{
-                    borderBottom: '1px solid var(--color-border)',
-                    animationDelay: `${(i + 2) * 100}ms`,
-                  }}
-                >
-                  <span
-                    className="mono text-xs font-bold shrink-0 w-6 pt-0.5"
-                    style={{ color: 'var(--color-accent)' }}
-                  >
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3 mb-2">
-                      <h3
-                        className="display text-2xl"
-                        style={{
-                          letterSpacing: '-0.025em',
-                          color: 'var(--color-text-1)',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {pick.name}
-                      </h3>
-                      {triadLabel === 'safe' && (
-                        <span className="bg-[#EAEAEA] text-[#111111] px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
-                          The Safe Bet
-                        </span>
-                      )}
-                      {triadLabel === 'bold' && (
-                        <span className="bg-[#FF4F00] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
-                          The Bold Move
-                        </span>
-                      )}
-                      {triadLabel === 'best' && (
-                        <span className="bg-[#111111] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
-                          Best All-Rounder
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      className="ink-soft leading-relaxed mb-3"
-                      style={{ fontSize: 14, fontWeight: 300 }}
-                    >
-                      {pick.reasoning}
-                    </p>
-                    <p className="mono text-[10px] tracking-widest uppercase mb-1 ink-softer">
-                      Next steps
-                    </p>
-                    <p
-                      className="ink-soft leading-relaxed"
-                      style={{ fontSize: 14, fontWeight: 300 }}
-                    >
-                      {pick.nextSteps}
-                    </p>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
       {(() => {
         const usable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
         const considered = report.candidates.filter((c) => deriveUsability(c) === 'considered')
+        const topPickByName = new Map(report.topPicks.map((p) => [p.name, p] as const))
         return (
           <>
             <section className="mb-14">
@@ -180,9 +102,9 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
                 <div
                   key={c.name}
                   className="reveal-item"
-                  style={{ animationDelay: `${(report.topPicks.length + i + 2) * 100}ms` }}
+                  style={{ animationDelay: `${(i + 2) * 100}ms` }}
                 >
-                  <CandidateRow c={c} index={i} />
+                  <CandidateRow c={c} index={i} topPick={topPickByName.get(c.name)} />
                 </div>
               ))}
               {usable.length === 0 && (

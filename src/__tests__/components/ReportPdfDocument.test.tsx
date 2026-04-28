@@ -164,4 +164,31 @@ describe('ReportPdfDocument', () => {
     expect(screen.getByText(/preliminary.*screening/i)).toBeInTheDocument()
     expect(screen.getAllByText(/not a legal opinion|not legal advice/i).length).toBeGreaterThan(0)
   })
+
+  it('renders TOP PICK badges with triad labels inline (not in a separate section)', () => {
+    const base = makeReport().candidates[0]
+    const report = makeReport({
+      candidates: [
+        { ...base, triadLabel: 'safe' },
+        { ...base, name: 'Bolderly', triadLabel: 'bold' },
+        { ...base, name: 'Restaround', triadLabel: 'best' },
+      ],
+      topPicks: [
+        { name: 'Acmely', reasoning: 'Safe option.', nextSteps: 'File USPTO.' },
+        { name: 'Bolderly', reasoning: 'Bold option.', nextSteps: 'File EUIPO.' },
+        { name: 'Restaround', reasoning: 'Balanced option.', nextSteps: 'File IPAU.' },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getByText(/THE SAFE BET/i)).toBeInTheDocument()
+    expect(screen.getByText(/THE BOLD MOVE/i)).toBeInTheDocument()
+    expect(screen.getByText(/BEST ALL-ROUNDER/i)).toBeInTheDocument()
+    expect(screen.getByText('Safe option.')).toBeInTheDocument()
+    expect(screen.getByText('File USPTO.')).toBeInTheDocument()
+  })
+
+  it('does NOT render a dedicated Top Picks section header', () => {
+    render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+    expect(screen.queryByText(/^TOP PICKS$/i)).not.toBeInTheDocument()
+  })
 })
