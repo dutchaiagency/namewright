@@ -156,6 +156,6 @@ describe('ReportPdfDocument', () => {
       ],
     })
     render(<ReportPdfDocument report={report} today="26 April 2026" />)
-    expect(screen.getByText(/Vettaro/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Vettaro/).length).toBeGreaterThan(0)
   })
 })
