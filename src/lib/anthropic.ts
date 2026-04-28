@@ -312,8 +312,6 @@ function validateCandidateBase(c: unknown, i: number): void {
 // rationales of unusable candidates (all TLDs taken/likely-taken). The
 // validator below enforces it — keeping these strings in sync.
 const UNUSABLE_PREFIX = 'Domain unavailable — naming inspiration only.'
-const TAKEN_STATUSES = new Set(['taken', 'likely taken'])
-
 // Curation: a candidate is 'usable' if at least one TLD is actionable today.
 // 'available' = free to register; 'for_sale' = buyable on a marketplace.
 // 'uncertain' is excluded — we couldn't verify, so we won't promise.

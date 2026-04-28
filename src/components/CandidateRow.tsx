@@ -20,7 +20,6 @@ const formatDomainStatus = (status: string) => {
 
 export function CandidateRow({
   c,
-  index,
   previewLocked = false,
   topPick,
 }: {

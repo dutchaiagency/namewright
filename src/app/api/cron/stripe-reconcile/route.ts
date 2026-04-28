@@ -2,15 +2,16 @@ import { NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import type Stripe from 'stripe'
 import stripe from '@/lib/stripe'
-import { kv } from '@vercel/kv'
+import { getReport } from '@/lib/r2'
+import { prisma } from '@/lib/db'
 import { notifySlack } from '@/lib/alerts'
 import logger from '@/lib/logger'
 import { validateEnv } from '@/lib/env'
 
-// Reconciles Stripe paid sessions against KV reports to catch the
-// "webhook never arrived" failure mode (local stripe listen crashed,
-// prod webhook misconfigured, endpoint 5xx'd, etc.). Invoked daily at 03:00
-// UTC by Vercel Cron (see vercel.json: "0 3 * * *") with:
+// Reconciles Stripe paid sessions against R2 reports and Postgres ReportRecord
+// mappings to catch the "webhook never arrived" failure mode (local stripe listen
+// crashed, prod webhook misconfigured, endpoint 5xx'd, etc.). Invoked daily at
+// 03:00 UTC by Vercel Cron (see vercel.json: "0 3 * * *") with:
 //   - Header `Authorization: Bearer $CRON_SECRET`
 
 const LOOKBACK_SECONDS = 24 * 60 * 60
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
 
   try {
     validateEnv()
-  } catch (err) {
+  } catch {
     return NextResponse.json({ error: 'Server misconfigured' }, { status: 500 })
   }
 
@@ -58,29 +59,48 @@ export async function GET(req: Request) {
         requestId,
       })
     } catch (slackErr) {
-      log.warn({ err: slackErr instanceof Error ? slackErr.message : String(slackErr) }, 'Slack alert failed')
+      log.warn(
+        { err: slackErr instanceof Error ? slackErr.message : String(slackErr) },
+        'Slack alert failed'
+      )
     }
     return NextResponse.json({ error: 'Stripe list failed' }, { status: 502 })
   }
 
   const paid = sessions.filter((s) => s.payment_status === 'paid' && s.metadata?.reportId)
-  const missing: Array<{ sessionId: string; reportId: string; reportEmail: string | null }> = []
+  const missing: Array<{
+    sessionId: string
+    reportId: string
+    reportEmail: string | null
+    missingR2: boolean
+    missingDb: boolean
+  }> = []
 
   for (const s of paid) {
     const reportId = s.metadata!.reportId as string
-    let exists: unknown
+    const reportEmail = (s.metadata?.reportEmail as string) || null
+
+    let report: Awaited<ReturnType<typeof getReport>>
+    let dbRecord: { id: string } | null
+
     try {
-      exists = await kv.get(`report:${reportId}`)
+      ;[report, dbRecord] = await Promise.all([
+        getReport(reportId),
+        prisma.reportRecord.findUnique({ where: { id: reportId } }),
+      ])
     } catch (err) {
-      log.warn({ reportId, err: err instanceof Error ? err.message : String(err) }, 'KV get failed during reconcile — skipping session')
+      log.warn(
+        { reportId, err: err instanceof Error ? err.message : String(err) },
+        'R2/DB check failed during reconcile — skipping session'
+      )
       continue
     }
-    if (!exists) {
-      missing.push({
-        sessionId: s.id,
-        reportId,
-        reportEmail: (s.metadata?.reportEmail as string) || null,
-      })
+
+    const missingR2 = !report
+    const missingDb = !dbRecord
+
+    if (missingR2 || missingDb) {
+      missing.push({ sessionId: s.id, reportId, reportEmail, missingR2, missingDb })
     }
   }
 
@@ -96,18 +116,21 @@ export async function GET(req: Request) {
   )
 
   if (missing.length > 0) {
-    // Sessions may be missing from KV because: (a) TTL expired (>7d since
-    // generation), (b) webhook was never delivered, or (c) KV write failed.
-    // Either way, support needs to know — page with the list.
+    // Sessions may have gaps because: (a) Inngest pipeline failed (missing R2),
+    // (b) webhook was never delivered or failed (missing DB), or (c) both.
+    // Surface each type separately so on-call knows which system to investigate.
     try {
       await notifySlack({
         severity: 'critical',
-        title: `Stripe reconciliation: ${missing.length} paid session(s) missing from KV`,
+        title: `Stripe reconciliation: ${missing.length} paid session(s) with gaps`,
         details: { missing: missing.slice(0, 10), totalMissing: missing.length },
         requestId,
       })
     } catch (slackErr) {
-      log.warn({ err: slackErr instanceof Error ? slackErr.message : String(slackErr) }, 'Slack alert failed')
+      log.warn(
+        { err: slackErr instanceof Error ? slackErr.message : String(slackErr) },
+        'Slack alert failed'
+      )
     }
   }
 

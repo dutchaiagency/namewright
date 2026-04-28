@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3'
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadBucketCommand } from '@aws-sdk/client-s3'
 import logger from './logger'
 import type { ReportData } from './types'
 import { validateReportData } from './anthropic'
@@ -118,5 +118,24 @@ export async function getReport(reportId: string): Promise<ReportData | null> {
       'R2 report retrieval or validation failed'
     )
     return null
+  }
+}
+
+const R2_PING_TIMEOUT_MS = 1500
+
+export async function pingR2(): Promise<
+  { ok: true; latencyMs: number } | { ok: false; error: string }
+> {
+  const start = Date.now()
+  try {
+    await Promise.race([
+      s3().send(new HeadBucketCommand({ Bucket: process.env.R2_BUCKET_NAME! })),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('R2 ping timeout')), R2_PING_TIMEOUT_MS)
+      ),
+    ])
+    return { ok: true, latencyMs: Date.now() - start }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
 }

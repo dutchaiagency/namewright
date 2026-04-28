@@ -68,7 +68,7 @@ const BRIEFS = [
   },
 ]
 
-export default function () {
+export default function loadTest() {
   const brief = BRIEFS[__VU % BRIEFS.length]
   const payload = JSON.stringify({
     description: brief.description,
