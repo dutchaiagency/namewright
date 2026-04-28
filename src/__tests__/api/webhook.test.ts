@@ -14,11 +14,34 @@ jest.mock('@/lib/db', () => ({
     user: {
       upsert: jest.fn().mockResolvedValue({ id: 'user-test', email: 'buyer@example.com' }),
     },
+    reportRecord: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      create: jest
+        .fn()
+        .mockResolvedValue({ id: 'report-abc', userId: 'user-test', createdAt: new Date() }),
+    },
   },
+}))
+jest.mock('@/lib/r2', () => ({
+  getReport: jest.fn().mockResolvedValue({ summary: 'test', candidates: [] }),
+}))
+jest.mock('@/lib/email', () => ({
+  sendReportEmail: jest.fn().mockResolvedValue({ ok: true }),
+}))
+jest.mock('@/lib/alerts', () => ({
+  notifySlack: jest.fn().mockResolvedValue(undefined),
 }))
 
 import stripe from '@/lib/stripe'
 import { POST } from '@/app/api/webhook/route'
+import { prisma } from '@/lib/db'
+import { notifySlack } from '@/lib/alerts'
+
+const mockPrisma = prisma as {
+  user: { upsert: jest.Mock }
+  reportRecord: { findUnique: jest.Mock; create: jest.Mock }
+}
+const mockNotifySlack = notifySlack as jest.Mock
 
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test'
 
@@ -98,5 +121,72 @@ describe('POST /api/webhook', () => {
     const res = await POST(makeRequest())
     expect(res.status).toBe(200)
     expect(res.headers.get('set-cookie')).toBeNull()
+  })
+})
+
+describe('POST /api/webhook — DB idempotency', () => {
+  function makeEmailEvent() {
+    return {
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          payment_status: 'paid',
+          metadata: { reportId: 'report-abc', reportEmail: 'buyer@example.com' },
+        },
+      },
+    }
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockPrisma.user.upsert.mockResolvedValue({ id: 'user-test', email: 'buyer@example.com' })
+    mockPrisma.reportRecord.findUnique.mockResolvedValue(null)
+    mockPrisma.reportRecord.create.mockResolvedValue({
+      id: 'report-abc',
+      userId: 'user-test',
+      createdAt: new Date(),
+    })
+  })
+
+  it('creates the ReportRecord on first receipt', async () => {
+    mockConstructEvent(makeEmailEvent())
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(200)
+    expect(mockPrisma.reportRecord.create).toHaveBeenCalledWith({
+      data: { id: 'report-abc', userId: 'user-test' },
+    })
+  })
+
+  it('skips re-creation when the ReportRecord already belongs to this user', async () => {
+    mockPrisma.reportRecord.findUnique.mockResolvedValue({
+      id: 'report-abc',
+      userId: 'user-test',
+      createdAt: new Date(),
+    })
+    mockConstructEvent(makeEmailEvent())
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(200)
+    expect(mockPrisma.reportRecord.create).not.toHaveBeenCalled()
+    expect(mockNotifySlack).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('conflict') })
+    )
+  })
+
+  it('alerts Slack without overwriting when the ReportRecord belongs to a different user', async () => {
+    mockPrisma.reportRecord.findUnique.mockResolvedValue({
+      id: 'report-abc',
+      userId: 'other-user',
+      createdAt: new Date(),
+    })
+    mockConstructEvent(makeEmailEvent())
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(200)
+    expect(mockPrisma.reportRecord.create).not.toHaveBeenCalled()
+    expect(mockNotifySlack).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'critical',
+        title: expect.stringContaining('ownership conflict'),
+      })
+    )
   })
 })

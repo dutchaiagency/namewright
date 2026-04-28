@@ -24,15 +24,22 @@ export async function setMagicLink(token: string, email: string): Promise<void> 
 }
 
 export async function consumeMagicLink(token: string): Promise<string | null> {
-  const key = `magic_link:${token}`
-  const email = await kv.get<string>(key)
-  if (!email) return null
-  await kv.del(key)
-  return email
+  return await kv.getdel<string>(`magic_link:${token}`)
+}
+
+const DEFAULT_JOB_TIMEOUT_MS = 10 * 60 * 1000
+
+export function isJobTimedOut(
+  payload: JobStatusPayload,
+  now: number,
+  timeoutMs: number = DEFAULT_JOB_TIMEOUT_MS
+): boolean {
+  if (payload.status !== 'pending' || payload.startedAt === undefined) return false
+  return now - payload.startedAt > timeoutMs
 }
 
 export type JobStatusPayload =
-  | { status: 'pending' }
+  | { status: 'pending'; startedAt?: number }
   | {
       status: 'completed'
       reportId: string

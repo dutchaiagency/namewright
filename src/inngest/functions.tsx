@@ -12,6 +12,12 @@ import type { GenerateRequest } from '@/lib/types'
 export const generateReportJob = inngest.createFunction(
   {
     id: 'generate-report',
+    // retries: 0 — disabled until we have baseline transient-failure metrics.
+    // Each generation call costs ~$0.50 in LLM tokens; a 3-retry policy under
+    // sustained failure could cost $1.50+ per user per job. Inngest step
+    // memoisation makes storage/status steps safe to replay, but we need
+    // production data on transient-failure rates before enabling to avoid
+    // surprise cost spikes. Re-evaluate after 30 days of production logs.
     retries: 0,
     triggers: [{ event: 'report.generate' }],
   },
@@ -39,7 +45,7 @@ export const generateReportJob = inngest.createFunction(
     // Step 1: Ensure initial status is set
     await step.run('set-initial-status', async () => {
       log.info({ event: 'step_started', step: 'set-initial-status' }, 'step started')
-      await setJobStatus(jobId, { status: 'pending' })
+      await setJobStatus(jobId, { status: 'pending', startedAt: Date.now() })
     })
 
     // Step 2: Generate Report via LLM and verification APIs

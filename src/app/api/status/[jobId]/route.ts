@@ -1,7 +1,11 @@
-import { getJobStatus } from '@/lib/kv'
+import { getJobStatus, isJobTimedOut } from '@/lib/kv'
 import logger from '@/lib/logger'
 
 export const dynamic = 'force-dynamic'
+
+const JOB_TIMEOUT_MS = process.env.JOB_TIMEOUT_MS
+  ? parseInt(process.env.JOB_TIMEOUT_MS, 10)
+  : undefined
 
 export async function GET(req: Request, { params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params
@@ -28,6 +32,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ jobId: s
 
           if (!status) {
             sendEvent({ status: 'failed', error: 'Job not found or expired' })
+            isFinished = true
+            break
+          }
+
+          if (isJobTimedOut(status, Date.now(), JOB_TIMEOUT_MS)) {
+            sendEvent({ status: 'failed', error: 'Report generation timed out. Please try again.' })
             isFinished = true
             break
           }

@@ -112,23 +112,44 @@ export async function POST(req: Request) {
         }
       }
 
-      // Upsert User and map the ReportRecord in the database
+      // Map ReportRecord to User — two-step so Stripe retries are idempotent.
+      // Nested create in a single upsert would throw a unique-constraint error
+      // on the second delivery of the same event.
       try {
-        await prisma.user.upsert({
+        const user = await prisma.user.upsert({
           where: { email: reportEmail.toLowerCase() },
-          update: {
-            reports: {
-              create: { id: reportId },
-            },
-          },
-          create: {
-            email: reportEmail.toLowerCase(),
-            reports: {
-              create: { id: reportId },
-            },
-          },
+          update: {},
+          create: { email: reportEmail.toLowerCase() },
         })
-        log.info({ reportEmail, reportId }, 'Successfully mapped report to user in DB')
+
+        const existingReport = await prisma.reportRecord.findUnique({ where: { id: reportId } })
+        if (existingReport) {
+          if (existingReport.userId === user.id) {
+            log.info(
+              { reportEmail, reportId },
+              'ReportRecord already mapped to this user — idempotent retry'
+            )
+          } else {
+            log.error(
+              { reportId, existingUserId: existingReport.userId, newUserId: user.id },
+              'CRITICAL: ReportRecord ownership conflict on webhook retry'
+            )
+            await notifySlack({
+              severity: 'critical',
+              title: 'Report ownership conflict on webhook retry',
+              details: {
+                reportId,
+                existingUserId: existingReport.userId,
+                newUserId: user.id,
+                reportEmail,
+              },
+              requestId,
+            })
+          }
+        } else {
+          await prisma.reportRecord.create({ data: { id: reportId, userId: user.id } })
+          log.info({ reportEmail, reportId }, 'Successfully mapped report to user in DB')
+        }
       } catch (dbErr) {
         log.error(
           { err: dbErr instanceof Error ? dbErr.message : String(dbErr), reportId, reportEmail },
