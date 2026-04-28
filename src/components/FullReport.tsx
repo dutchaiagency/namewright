@@ -54,6 +54,22 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
         </p>
       </section>
 
+      <section className="mb-10 reveal-item" style={{ animationDelay: '150ms' }}>
+        <aside
+          className="border-l-2 px-4 py-3 italic"
+          style={{
+            borderLeftColor: 'var(--color-text-4)',
+            color: 'var(--color-text-3)',
+            fontSize: 13,
+            lineHeight: 1.5,
+            backgroundColor: 'var(--color-bg-soft, #f9fafb)',
+          }}
+        >
+          Preliminary research-grade screening — not a legal opinion. Verify with a domain registrar
+          and a qualified IP attorney before filing or registering.
+        </aside>
+      </section>
+
       {report.topPicks.length > 0 && (
         <section className="mb-14">
           <p

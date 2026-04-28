@@ -141,7 +141,7 @@ describe('ReportPdfDocument', () => {
   it('renders the take-action CTA section after recommendation', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.getByText(/take action/i)).toBeInTheDocument()
-    expect(screen.getByText(/register/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/register/i).length).toBeGreaterThan(0)
     expect(screen.getByText(/clearance/i)).toBeInTheDocument()
   })
 
@@ -157,5 +157,11 @@ describe('ReportPdfDocument', () => {
     })
     render(<ReportPdfDocument report={report} today="26 April 2026" />)
     expect(screen.getAllByText(/Vettaro/).length).toBeGreaterThan(0)
+  })
+
+  it('renders a prominent preliminary-screening framing on page 1', () => {
+    render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
+    expect(screen.getByText(/preliminary.*screening/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/not a legal opinion|not legal advice/i).length).toBeGreaterThan(0)
   })
 })

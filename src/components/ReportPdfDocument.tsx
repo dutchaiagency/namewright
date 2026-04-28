@@ -164,6 +164,21 @@ const s = StyleSheet.create({
     borderTopColor: '#e5e7eb',
     borderTopStyle: 'solid',
   },
+  preliminaryFraming: {
+    marginBottom: 18,
+    paddingTop: 8,
+    paddingBottom: 8,
+    paddingHorizontal: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: '#9ca3af',
+    backgroundColor: '#f9fafb',
+  },
+  preliminaryFramingText: {
+    fontSize: 8,
+    color: '#374151',
+    lineHeight: 1.5,
+    fontFamily: 'Helvetica-Oblique',
+  },
   scoresBlock: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -291,6 +306,13 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
           <Text style={s.sectionLabel}>BRIEF</Text>
           <View style={s.divider} />
           <Text style={s.summary}>{report.summary}</Text>
+        </View>
+
+        <View style={s.preliminaryFraming} wrap={false}>
+          <Text style={s.preliminaryFramingText}>
+            Preliminary research-grade screening — not a legal opinion. Verify with a domain
+            registrar and a qualified IP attorney before filing or registering.
+          </Text>
         </View>
 
         {report.tightNamespaceNote && (
