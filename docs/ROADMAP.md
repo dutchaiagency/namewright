@@ -1,5 +1,18 @@
 # Namewright Roadmap
 
+## Phase 3 — Naming Decision Pivot (next work)
+
+The v2 strategic repositioning shifts Namewright from "AI name generator" to "naming decision report." The primary functional gap is accepting user-provided candidate names — the rest follows from that.
+
+- **User-provided candidate names (P0)** — Add candidate name input to intake form (encourage ≥3, but allow 0). Update generation prompt: evaluate founder-provided names first, then generate alternatives. Add `source: 'user_provided' | 'generated'` field to candidate schema. This is the most important change and should ship before scoring model restructure.
+- **Copy and positioning changes (P0, no backend)** — Homepage hero copy, intake form framing ("share your name ideas"), report header labels (rename "Safe Bet / Bold Move / Best All-Rounder" to "Safest / Boldest / Best Balanced Choice"). Update post drafts in `docs/LAUNCH_PLAN.md` before launch posts go out.
+- **Two-layer scoring model (P1)** — Restructure 6 flat scores into Brand Potential Score (5 weighted dimensions) and Commitment Readiness Score (5 weighted dimensions). See `docs/PRD.md` §8 for the full weights. Update synthesis prompt and `ReportData` type; update `FullReport.tsx` to show two composite scores with component breakdown.
+- **Domain Strength 1–5 scale with cap rules (P1)** — Implement in `validateReportData`, not LLM-trusted. Cap rules: direct competitor owns .com → cap at 2; only obscure TLDs available → cap at 2; premium-priced primary TLD → cap at 3.
+- **Trademark Signal 1–5 scale (P1)** — Implement explicit scale in report output alongside existing risk enum.
+- **Red flag overrides (P1)** — Extend `validateReportData`: a name cannot be Best Balanced Choice if trademark risk is high, domain strength is ≤2, or strategic fit is weak — regardless of composite score. Matches the existing pattern of `validateReportData` enforcing invariants deterministically.
+- **Decision matrix UI (P2)** — New comparison table component showing all candidates across both composite scores and key dimensions. Full report section reorganisation: Executive recommendation → Decision matrix → Candidate deep dives → Avoid list → Domain matrix → Risk notes → Next steps.
+- **Public sample report update (P2)** — Rebuild the sample to demonstrate decision-report positioning (comparison table, decision roles, avoid list, trade-off explanations) rather than the old "here are generated names" framing. Build new report structure first.
+
 ## Shipped — Phase 1 (MVP) & Phase 2a (Intelligence & Evidence)
 
 - **Agent pipeline** — inferNiceClass + generateCandidates (parallel), checkAllTrademarks + checkAllEuipoTrademarks + checkAllDomains (parallel), synthesiseReport
@@ -56,7 +69,7 @@ Decision per item on cleanup: KEEP if firing meaningful telemetry in prod, CUT i
 
 ## Out of scope (by design, not deferred)
 
-These would turn Namewright into a brand-strategy consultant and dilute the core wedge. Do NOT build them under the Namewright brand — not at $19, not at $49, not as a "Brand Kit." If you feel tempted after a customer request or a competitive review, re-read this section first:
+These would turn Namewright into a brand-strategy consultant and dilute the core wedge. Do NOT build them under the Namewright brand — not at $19, not at $49, not as a separate tier or "Brand Kit." If you feel tempted after a customer request or a competitive review, re-read this section first:
 
 - Brand positioning statement generation
 - Target audience persona creation
@@ -64,13 +77,14 @@ These would turn Namewright into a brand-strategy consultant and dilute the core
 - Taglines / slogans / copywriting
 - Visual identity direction (colors, typography, logo)
 - Go-to-market strategy
-- Competitive differentiation analysis (beyond the "names to avoid" input above)
+- Competitive differentiation analysis (beyond the "names to avoid" intake field)
 - Logo design
 - Brand guidelines PDF
+- Trademark registration or legal filing
 
-The wedge is **pre-incorporation screening** (preliminary trademark + domain + name quality signals), not **post-incorporation brand building** (positioning + messaging + identity), and not legal clearance. Competitors who blend the two are NameCheck's Brand Spark Kit — directly copying their surface area cedes our differentiation.
+The wedge is **pre-commitment decision support**: compare name candidates, screen obvious domain and trademark concerns, recommend. Not **post-commitment brand building** (positioning + messaging + identity), and not legal clearance.
 
-If customer signal overwhelms, build a **separate product** with its own positioning, not a feature expansion. Deferring the decision to "a future Brand Kit" is how this rule gets eroded.
+If customer signal overwhelms, build a **separate product** with its own positioning — not a feature expansion. Deferring the decision to "a future Brand Kit" is how this rule gets eroded.
 
 ### Social handle checks — feasibility note
 

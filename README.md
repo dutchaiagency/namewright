@@ -1,11 +1,11 @@
 # Namewright
 
-A $19 brand-naming tool for solo founders pre-incorporation. Submit a brief, get 8–12 ranked name candidates with **strategic 6-dimension scores**, **decision triad analysis** (Safe vs. Bold), and **linguistic mechanism notes**. Cross-checked across preliminary trademark screening (Signa + optional EUIPO) and **granular domain confidence matrix** (DNS + RDAP + Registrar) in under 90 seconds.
+A $19 naming decision report for solo founders pre-incorporation. Bring your candidate names — or start from scratch — and get a structured comparison report with **Brand Potential scoring**, **Commitment Readiness scoring**, and **Best Balanced / Safest / Boldest / Avoid recommendations**. Combining preliminary trademark signals and domain strength analysis across three TLDs in under 90 seconds.
 
-**What it is:** high-fidelity naming + rigorous due-diligence screening + proof of work (filtered candidates).
-**What it isn't:** a brand strategy consultant, and not legal clearance. Positioning, messaging, visual identity, and competitive differentiation are out of scope. Trademark clearance requires a qualified attorney — we surface signals to inform that conversation, not replace it.
+**What it is:** a naming decision report — compare your own name ideas against generated alternatives, screen obvious domain and trademark concerns, and identify which names are worth committing to.
+**What it isn't:** a name generator (generation is supporting infrastructure, not the value), a brand strategy consultant, or legal clearance. Positioning, messaging, visual identity, and competitive differentiation are out of scope. Trademark clearance requires a qualified attorney — we surface preliminary signals to inform that conversation, not replace it.
 
-Landing copy: _"Name your brand. Before you commit."_
+Tagline: _"Choose the right name before you commit."_
 
 ## Dev setup
 
@@ -193,13 +193,13 @@ prisma/         ─ schema.prisma (User, ReportRecord) + seed.ts (dev accounts)
 
 ## Product positioning
 
-This product **is**: a structured naming tool + preliminary trademark and domain screening, delivered in 90 seconds for $19.
+This product **is**: a naming decision report for solo founders. It helps them compare their own name ideas against generated alternatives, screen obvious domain and trademark concerns, and identify the safest, boldest, and best-balanced names before they commit. The decision artifact is the value — not the list of names.
 
-This product **is not**: a brand strategy consultant, and not legal clearance. We don't produce positioning statements, messaging pillars, target audience articulation, tone of voice, or visual identity — those are classically the strategist's domain (expect $5K+ human engagement). We don't certify a name as legally available — that requires a qualified trademark attorney; our role is to surface preliminary signals so the founder enters that conversation informed.
+This product **is not**: a name generator (generation is supporting infrastructure), a brand strategy consultant, or legal clearance. We don't produce positioning statements, messaging pillars, target audience articulation, tone of voice, or visual identity. We don't certify a name as legally available — that requires a qualified trademark attorney; our role is to surface preliminary signals so the founder enters that conversation informed.
 
-Customers who walk in with implicit strategy already (they know their category, audience, personality) and need defensible name candidates are served well. Customers who need strategic foundations should hire a consultant.
+The customer's real question is not "what are some names?" — it's "which of these names should I actually choose?" Namewright answers that question.
 
-See `docs/ROADMAP.md` for the Tier 2 ("Brand Kit") expansion path that adds positioning + messaging on top of chosen names — post-launch only, gated on user signal.
+See `docs/PRD.md` for the full v2 product definition and `docs/ROADMAP.md` for the implementation plan.
 
 ## Auth flow
 

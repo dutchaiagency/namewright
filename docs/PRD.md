@@ -1,192 +1,364 @@
 # Namewright — Product Requirements Document
 
-**Status:** Shipped (Phase 1 & 2a)
-**Last updated:** 2026-04-25
+**Status:** Strategic Repositioning (v2) — 2026-04-28
+**Last updated:** 2026-04-28
 **Owner:** Michael (solo founder)
 **Source of truth for:** product scope, target user, success criteria, what we will and won't build
 
-This PRD is descriptive (what Namewright is now) plus near-term direction. For implementation sequencing, see `docs/ROADMAP.md`. For system internals, see `docs/ARCHITECTURE.md`. For engineering conventions, see `CLAUDE.md` and `AGENTS.md`.
+This PRD reflects the v2 strategic repositioning of Namewright from "AI name generator" to "naming decision report." For implementation sequencing, see `docs/ROADMAP.md`. For system internals, see `docs/ARCHITECTURE.md`. For engineering conventions, see `CLAUDE.md` and `AGENTS.md`.
 
 ---
 
 ## 1. One-liner
 
-A $19 brand-naming tool for solo founders pre-incorporation. Submit a brief, get 8–12 ranked name candidates with preliminary trademark screening (Signa + optional EUIPO) and domain availability (DNS + RDAP + WhoisJSON) across three TLDs, in under 90 seconds. **Preliminary screening — not legal clearance.**
+A $19 naming decision report for solo founders pre-incorporation. Bring your name candidates — or start from scratch — and get a structured comparison report with Brand Potential scoring, Commitment Readiness scoring, and clear Best Balanced / Safest / Boldest / Avoid recommendations, combining preliminary trademark signals and domain strength analysis, in under 90 seconds. **Preliminary screening — not legal clearance.**
 
-**Landing copy / tagline (shipped):** _"Name your brand. Before you commit."_
+**Product category:** Naming decision report. Not an AI name generator, not a domain checker, not brand strategy.
 
-The earlier marketing tagline _"Name your brand well. Own it defensibly."_ was retired 2026-04-25 — "defensibly" implied trademark defensibility we don't certify. The H1 above does the work without overclaim.
+**Tagline (v2):** _"Choose the right name before you commit."_
+
+Previous tagline _"Name your brand. Before you commit."_ was retired 2026-04-25 for the overclaim fix; the v2 tagline foregrounds the decision, not just the timing.
+
+---
 
 ## 2. Problem
 
-Solo founders picking a name before incorporation currently do a manual "4-tab shuffle" — ChatGPT for ideas → Google to sanity check → USPTO TESS for trademark conflicts → WHOIS / Namecheap for domain availability. The output of each tab feeds the next. The whole loop is slow, repetitive, and unreliable: ChatGPT invents trademarked names, USPTO returns false negatives on phonetic conflicts, WHOIS results disagree across registrars.
+### V1 framing (still accurate, now incomplete)
 
-The cost of getting it wrong is asymmetric — a name picked in haste with an undetected trademark conflict gets rebranded after launch (~$10K+ for a small startup) or sued (much more). But agencies and IP attorneys cost $5K+ and take weeks, which is incompatible with a founder iterating on 5–10 name options before committing.
+Solo founders picking a name before incorporation were doing a manual "4-tab shuffle" — ChatGPT for ideas → Google to sanity check → USPTO TESS for trademark conflicts → WHOIS for domain availability. Slow, repetitive, and unreliable. Namewright collapsed this into one 90-second flow.
 
-Namewright collapses the 4-tab loop into a single 90-second flow: structured brief in, ranked report out, preliminary trademark + domain screening baked in (not bolted on), priced for one-shot use. We don't replace the trademark attorney; we shorten what they have to start from.
+### V2 framing — why the pivot
+
+AI made name generation abundant. Founders rarely struggle because they have no name ideas. They struggle because they have too many uncertain options and no structured way to compare them.
+
+The real question has shifted:
+
+> **Old question:** "What are some names for my product?"
+> **Real question:** "Which of these names is actually worth committing to — and which ones should I avoid?"
+
+The typical founder arrives with:
+
+- Names from ChatGPT
+- Names from friends
+- Names from browsing competitors
+- Available domains that still feel weak
+- Good-sounding names that might be generic or risky
+- Several "almost good" names with no clear winner
+
+The current workflow is fragmented: ChatGPT for ideas, Google for sanity checks, domain checker for availability, trademark search for risk, spreadsheet for comparison, gut feel for the final decision. This creates decision fatigue and false confidence.
+
+A domain checker says a name is available. A name generator gives fifty more options. Neither tells the founder which name to choose.
+
+Namewright v2 closes this gap: structured comparison of the founder's existing name candidates, enriched with generated alternatives, screened against domain and preliminary trademark signals, and delivered as a ranked decision report with clear trade-off explanations.
+
+---
 
 ## 3. Target user
 
-**Primary:** Solo founders and indie hackers picking a brand name **before incorporation**, where the name is still unfixed and the cost of switching is zero.
+**Primary ICP:** Technical solo founders, indie hackers, micro-SaaS builders, AI-tool builders, and developer-tool founders who are **choosing between name candidates** before incorporation, domain purchase, or public launch.
 
-**Initial ICP (sharper than "all solo founders"):** technical solo founders, indie hackers, and micro-SaaS / AI-tool / developer-tool builders naming a software product or digital service before incorporation or public launch. Reasons this group converts first:
+This ICP is attractive because they:
 
-- Already comfortable paying for one-shot SaaS tools at the $19 tier
-- Understand domains and TLD nuance (`.io`, `.ai`, `.dev`) — matches the form's TLD set
-- Trust structured AI output if grounded in real data
-- Move fast, want validation in minutes not weeks
-- Less likely to need human brand-strategy guidance (vs. consumer/retail/clinic founders)
+- Already use ChatGPT and domain checkers but still feel uncertain
+- Understand domains, TLDs, and naming constraints
+- Move quickly and want to avoid spending days on naming
+- Often have 2–5 rough name ideas but cannot decide which to pursue
+- Are comfortable paying $19–$49 for a useful one-shot decision tool
+- Do not yet need a full branding agency or trademark attorney
+- Prefer structured, analytical output over vague branding advice
 
-Broader founders (consumer products, restaurants, clinics, education) may need more strategic and local-legal guidance than $19 can deliver — defer to Phase 3+.
-
-**Profile:**
-
-- Impatient — wants an answer in <2 minutes, not an agency engagement
-- Cost-sensitive but not cheap — will pay $19 for cross-checked data, won't pay $99
-- Has implicit strategy already (knows the category, audience, personality) — needs candidate names + risk signals, not strategic foundations
-- Multi-product launchers (serial founders, indie-hacker portfolios) get repeat value; one-shot first-time founders get single-use value
-- Trusts AI output if it looks authoritative (cited sources, structured report, transparent failure modes)
+**Secondary ICP:** Repeat builders, startup studio operators, side-project founders, and early-stage PMs naming internal tools, MVPs, or new ventures.
 
 **Not targeting:**
 
-- Founders who haven't decided on a category, audience, or positioning yet — they need a strategist or self-discovery, not a naming tool
-- Agencies and IP law firms — different price point, different feature set
-- Enterprise / legal teams — out of scope
-- Anyone post-incorporation who needs a _name change_ (different problem: existing brand equity, customer migration, contract amendments)
+- Founders who have zero name ideas (they can still use Namewright — the product will generate starting candidates — but the primary value prop is decision-making, not generation)
+- Restaurants, cafes, clinics, salons, or local businesses requiring local-market brand strategy
+- Founders who need logos, visual identity, positioning, messaging, or brand guidelines
+- Enterprises or legal teams needing formal trademark clearance
+- Post-incorporation businesses needing rebranding strategy
 
-## 4. Job to be done
+---
 
-> _When I'm picking a name for my new product/company, I want a small set of candidate names with cross-checked trademark and domain signals, so I can commit to one with informed confidence and move on to building — knowing that final legal clearance still requires an attorney._
+## 4. Jobs to be done
 
-**Done looks like:** founder reads the report, picks a top-3 candidate, registers the domain, and proceeds to incorporation/build. The report is the artifact they keep for 7 days; the _decision_ is the actual deliverable.
+**Primary JTBD:**
+
+> When I am close to launching a product or company but feel uncertain about the name, I want a structured decision report that compares my options, screens obvious risks, and recommends which names are worth pursuing — so I can confidently buy a domain, incorporate, or continue building without second-guessing myself.
+
+**Supporting JTBDs:**
+
+| Label | When | I want | So I can |
+|---|---|---|---|
+| Stuck founder | I've spent hours on ChatGPT and still feel uncertain | An independent structured comparison | Stop circling and make a decision |
+| Too many options | I have several possible names but can't tell which is strongest | A ranked decision matrix with trade-off explanations | Choose based on analysis, not gut feel |
+| Risk-aware | I like a name but worry it may be unavailable, generic, or risky | A preliminary screening report | Know whether to proceed, reject, or seek professional review |
+| Fast-moving builder | I'm ready to build but naming is blocking me | A decision-ready shortlist | Buy a domain and move forward today |
+| Serious solo founder | I can't justify a branding agency or trademark attorney yet | A practical first-pass decision report | Narrow my options before spending serious money |
 
 **Anti-jobs (we are not these):**
 
 - Help me figure out what to build
 - Help me articulate my positioning or target customer
+- Tell me which name is legally cleared to use
 - Generate my logo, brand identity, or messaging
-- Tell me whether to incorporate as LLC vs C-Corp
 - File my trademark for me
 
-## 5. Functional scope (what we ship)
+---
 
-Customer-facing surface area, current state:
+## 5. Functional scope
 
-| Surface             | Behaviour                                                                                                                                                                                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Intake form**     | Description (free-text), personality (5 chips), geography (5 chips), constraints (free-text), TLD selection, context toggle (Company vs Product)                                                                                                                     |
-| **Free preview**    | 3 candidates, no trademark notes, no domain status — designed for trust + FOMO before paywall                                                                                                                                                                        |
-| **Paid report**     | 8–12 candidates with: name, style, rationale, linguistic mechanism, 6-dimension scoring matrix, trademark risk + notes (cross-checked), granular domain confidence matrix (DNS/RDAP/Registrar). Decision Triad (Safe vs Bold). Filtered candidates (Proof of Work).  |
-| **PDF export**      | Server-side render via `@react-pdf/renderer` `renderToBuffer` inside the Inngest job, stored alongside JSON in R2; auth-gated download at `/api/report/[id]/pdf` with render-on-demand fallback                                                                      |
-| **Email-me-a-copy** | Optional at paywall — full report HTML emailed via Resend, prevents data loss for users who lose the browser link                                                                                                                                                    |
-| **Pricing**         | $19 one-shot. Stripe Checkout, JWT-cookie auth post-payment. Reports stored in R2 (permanent JSON + PDF). KV holds only the SSE status handle for the async pipeline and the auth nonce. Optional magic-link sign-in unlocks `/my-reports` history (Postgres-backed) |
+### 5.1 Current state (Phase 1 & 2a — shipped)
 
-**Quality guardrails on LLM output (see CLAUDE.md "Accuracy guardrails"):**
+| Surface | Behaviour |
+|---|---|
+| **Intake form** | Description (free-text), personality (5 chips), geography (5 chips), constraints (free-text), TLD selection, Company vs Product context toggle |
+| **Free preview** | 3 candidates, no trademark notes, no domain status — designed for trust + FOMO before paywall |
+| **Paid report** | 8–12 candidates with: style, rationale, linguistic mechanism, 6-dimension scoring matrix, trademark risk + notes, granular domain confidence matrix (DNS/RDAP/Registrar), Decision Triad (Safe Bet / Bold Move / Best All-Rounder), Filtered candidates (Proof of Work) |
+| **PDF export** | Server-side render via `@react-pdf/renderer` inside Inngest job, stored in R2; auth-gated download at `/api/report/[id]/pdf` |
+| **Email-me-a-copy** | Optional at paywall via Resend |
+| **Pricing** | $19 one-shot, Stripe Checkout, JWT-cookie auth post-payment, permanent R2 storage (JSON + PDF), magic-link `/my-reports` history |
 
-- `validateReportData` — field-level shape + cross-cutting invariants
-- Auto-fix ranking / prefix / topPicks violations (warn-log telemetry, no user-visible 502)
-- `validateGroundedMarks` — detects LLM citing trademark conflicts not in input
+**Critical gap vs v2 positioning:** The intake form has no field for user-provided candidate names. The entire flow generates names from scratch. This is the single most important functional gap to close.
+
+### 5.2 Pivot targets (Phase 3 — next work)
+
+| Change | Description | Priority |
+|---|---|---|
+| **User-provided candidate names** | Add candidate name input to intake form (encourage ≥3, but optional); update generation prompt to evaluate founder-provided names first, then generate alternatives | P0 |
+| **Candidate provenance** | Add `source: 'user_provided' \| 'generated'` field to candidate schema; surface in report so founders can see their own names evaluated | P0 |
+| **Copy/positioning changes** | Homepage hero, CTA copy, intake form framing, report header labels (rename "Safe Bet/Bold Move/Best All-Rounder" to "Safest/Boldest/Best Balanced") | P0 — no backend |
+| **Two-layer scoring model** | Restructure 6 flat scores into Brand Potential Score (Strategic Fit 25%, Distinctiveness 20%, Memorability 20%, Clarity 15%, Pronunciation & Spelling 10%, Expansion Flexibility 10%) and Commitment Readiness Score (Domain Strength 30%, Preliminary Trademark Signal 30%, Competitor Similarity 15%, Category Confusion 10%, Practical Next-Step Confidence 15%) | P1 |
+| **Domain Strength 1–5 scale** | Implement explicit 1–5 scale with cap rules (e.g. direct competitor owns .com → cap at 2; only obscure TLDs available → cap at 2) in `validateReportData`, not LLM-trusted | P1 |
+| **Trademark Signal 1–5 scale** | Implement explicit 1–5 scale (5 = no obvious conflict, 1 = strong conflict signal) in report output | P1 |
+| **Red flag overrides** | Extend `validateReportData`: a name cannot be Best Balanced Choice if trademark risk is high, domain strength is poor, or strategic fit is weak — regardless of composite score | P1 |
+| **Decision matrix UI** | New comparison table showing all candidates across both composite scores and key dimensions | P2 |
+| **Report structure overhaul** | Executive recommendation → Decision matrix → Candidate deep dives → Avoid list → Domain matrix → Risk notes → Next steps | P2 |
+
+### 5.3 Quality guardrails (unchanged, still apply)
+
+See `CLAUDE.md` "Accuracy guardrails":
+
+- `validateReportData` — field-level shape + cross-cutting invariants + auto-fix ranking violations
+- `validateGroundedMarks` — detects LLM hallucinating trademark citations
 - Homoglyph rejection (Cyrillic / Greek / full-width) with single retry
 - Cross-source coverage notes when a check is unavailable
+- `callWithRateLimitRetry` — single retry on Anthropic 429
+
+---
 
 ## 6. Non-goals (out of scope by design, not deferred)
 
-These would turn Namewright into a brand-strategy consultant and dilute the wedge. **Will not ship at $19, $49, or as a "Brand Kit."** If user signal demands them, ship a separate product, not a feature expansion. From `docs/ROADMAP.md` "Out of scope":
+These remain permanently out of scope — not gated on signal, not a future tier, not a "Brand Kit":
 
 - Brand positioning statement generation
 - Target audience persona creation
 - Messaging pillars / tone-of-voice framework
-- Taglines / slogans / copywriting (own tagline excepted)
+- Taglines / slogans / copywriting
 - Visual identity (colors, typography, logo)
 - Go-to-market strategy
-- Competitive differentiation analysis (beyond optional "names to avoid" intake field, planned)
-- Logo design
-- Brand guidelines PDF
+- Logo design / brand guidelines PDF
+- Trademark registration or legal filing
+- Subscription model
 
-The wedge is **pre-incorporation screening** (preliminary trademark + domain + name quality signals), not **post-incorporation brand building**, and not legal clearance.
+The wedge is **pre-commitment decision support**: compare name candidates, screen obvious domain and trademark concerns, recommend. Not **post-commitment brand building** (positioning + messaging + identity), not legal clearance, and not name generation as a standalone value.
+
+If customer signal overwhelms this boundary, build a **separate product** with its own positioning — not a feature expansion under the Namewright brand.
+
+---
 
 ## 7. Pricing
 
-| Tier                          | Price | Status                     | Includes                                                                                                |
-| ----------------------------- | ----- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Free preview                  | $0    | Shipped                    | 3 candidates, no risk/domain detail                                                                     |
-| Standard                      | $19   | Shipped                    | 8–12 candidates, full trademark + domain screening, PDF, email copy                                     |
-| Tier 2 "Deeper Due Diligence" | $49   | Gated on signal (Phase 2a) | Standard + IP Australia / UK IPO / WIPO Madrid + GitHub/Reddit/Bluesky handle checks + launch checklist |
+| Tier | Price | Status | Includes |
+|---|---|---|---|
+| Free preview | $0 | Shipped | Top 3 candidates, basic decision roles, one-line reasons, partial matrix teaser |
+| Standard | $19 | Shipped | Full decision report: evaluated candidates (including founder-provided), decision matrix, Brand Potential + Commitment Readiness scores, domain matrix, preliminary trademark signals, PDF, email copy |
+| Premium "Deeper Due Diligence" | $49 | Gated on signal only | Standard + more jurisdictions, deeper domain alternatives, more competitor checks. Build only if ≥30% of paid users at week 4 explicitly request it. |
 
-Tier 2 ships only if **≥30% of paid customers** ask for extensions to the $19 report at week 4 post-launch. Default action without signal: do not build it.
+No subscription. No logo/brand kit add-on.
 
-**No subscription.** Solo founders pre-incorporation are largely one-shot users; subscription assumes repeat use that doesn't happen at this scale. Pro/agency tier deferred to Phase 3 if volume justifies.
+---
 
-## 8. Success metrics
+## 8. Decision framework
 
-**Launch criteria (binary go/no-go):**
+### Brand Potential Score
 
-- All Phase 1 items shipped ✓
-- Stripe live mode wired
-- Production env vars set (see `.env.example`)
-- Legal pages (TOS, privacy, refund policy, "not legal advice" disclaimer)
-- **Self-drafted disclaimer audit** (decision 2026-04-25 not to engage counsel — see §10 Q1) — language explicitly says "preliminary screening, not legal clearance" with symmetric concessions; protection comes from clarity + placement, not formal sign-off
-- **"Not legal advice" disclaimer prominent on landing page** (≥14px, above the fold or adjacent to the primary CTA — currently 11px monospace below submit, which is buried). _This is the load-bearing launch gate now that counsel review is off the list._
-- **Public sample report published** — pre-purchase trust artifact; lets prospective customers see report depth before paying
-- **First-traffic plan committed** — Day-1 channels documented with expected reach (see §10 Q3)
-- Domain pointed at production
-- `/api/health` returns `{ status: "ok", missingRequired: [] }` on prod
+Measures whether the name is strong as a brand.
 
-**Phase 2a launch trigger:** completion of items #2–#6 from `docs/ROADMAP.md` (or explicit decision to cut and ship), realistic effort 17–25 hr. Recommended minimum cut: #2 + #3 + #6 (~12–16 hr).
+| Dimension | Weight | Description |
+|---|---|---|
+| Strategic Fit | 25% | Fit with product, category, customer, ambition |
+| Distinctiveness | 20% | Ability to stand apart from generic/category names |
+| Memorability | 20% | Ease of recall |
+| Clarity | 15% | Correct signal without confusion |
+| Pronunciation & Spelling | 10% | Ease of saying, typing, sharing |
+| Expansion Flexibility | 10% | Ability to grow beyond initial use case |
 
-**Post-launch metrics (first 4 weeks):**
+### Commitment Readiness Score
 
-| Metric                                           | Target                                                                               | Measurement                                                                                                                 |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| **Decision-usefulness rate** (the killer metric) | ≥50% answer "yes"                                                                    | One-click post-report question: _"Did this report give you at least one name you'd seriously consider?"_ (Yes / Maybe / No) |
-| Free → paid conversion                           | >5% (varies by channel — see channel-conversion note below)                          | Stripe vs total free preview generations                                                                                    |
-| Report completion rate                           | >90%                                                                                 | Pipeline didn't 502 / fall back to "uncertain"                                                                              |
-| Time to report                                   | <90s p95                                                                             | Server-timed                                                                                                                |
-| Customer-reported missed-conflict                | <2%                                                                                  | Email feedback / refund requests                                                                                            |
-| Tier 2 signal                                    | ≥30 paid reports AND (≥30% want deeper checks OR ≥5 explicit $49 willingness-to-pay) | Post-purchase survey + smoke-test buy button                                                                                |
-| Refund rate                                      | <5%                                                                                  | Stripe                                                                                                                      |
-| Cost per paid report (excl. Stripe fees)         | <$0.50                                                                               | `cost.ts` telemetry                                                                                                         |
-| Total variable cost (incl. Stripe fees)          | <$2.00                                                                               | Stripe invoice + cost.ts                                                                                                    |
-| Gross margin after fees                          | >80%                                                                                 | derived                                                                                                                     |
+Measures whether the founder can responsibly move forward.
 
-**Channel-conversion note:** the >5% conversion target is uncalibrated. Re-baseline by channel after first 100 visits. Illustrative ranges (not benchmarks): cold SEO 1–3%, IndieHackers/PH 3–8%, warm-audience launch 8–15%, intent search 5–12%. Do not declare success or failure on conversion until you know which channel the visits came from.
+| Dimension | Weight | Description |
+|---|---|---|
+| Domain Strength | 30% | Credible, low-confusion domain path (1–5 scale, see §8.1) |
+| Preliminary Trademark Signal | 30% | Obvious risk or conflict indicators (1–5 scale, see §8.2) |
+| Competitor Similarity | 15% | Similarity to known players or category names |
+| Category Confusion | 10% | Risk that users misunderstand what the product is |
+| Practical Next-Step Confidence | 15% | Whether the path forward is clear |
 
-If Tier 2 trigger fails at week 4: do not build, defer indefinitely.
+### Decision roles
 
-## 9. Risks & assumptions
+Each report assigns names into roles:
 
-**Assumptions (testable post-launch):**
+| Role | Meaning |
+|---|---|
+| Best Balanced Choice | Best trade-off between brand potential and commitment readiness |
+| Safest Choice | Lower-risk, clearer, more practical option |
+| Boldest Choice | Most memorable/distinctive, with trade-offs explicitly stated |
+| Avoid | Too weak, risky, generic, or confusing to pursue |
 
-1. Solo founders pre-incorporation will pay $19 once. _Falsified if conversion <2%._
-2. The 90-second turnaround is a meaningful differentiator over agencies, not just nice-to-have. _Falsified if customers ask for "more thorough" over "more options."_
-3. Cross-checked trademark + domain data justifies the price over free generators (Namelix, ChatGPT). _Falsified if customers churn to free alternatives or request refunds citing "I could've Googled this."_
-4. The wedge holds without expanding into positioning/messaging. _Falsified if a meaningful share of paid customers ask "what's next" → consulting territory._
+### Red flag overrides
 
-**Risks:**
+Numerical scoring is not sufficient — some issues override the composite score. A name **cannot** be Best Balanced Choice if any of:
 
-- **Anthropic credit exhaustion / cost spike** — mitigated by `cost.ts` telemetry + Slack alerts; falls back to "uncertain" rather than 502
-- **Signa / EUIPO / WhoisJSON quota exhaustion** — graceful degradation per source; cross-source coverage notes surface "check unavailable" rather than hide it
-- **⚠ Customer-claimed missed conflict leading to a real trademark dispute (load-bearing pre-launch risk)** — mitigated by self-drafted "preliminary screening, not legal clearance" disclaimer with symmetric concessions, cross-source coverage notes, refund policy. _Disclaimer prominence upgrade (≥14px on landing) + refund SOP are launch gates_ (counsel engagement deliberately deferred — see §10 Q1). Revisit posture if volume scales past 500 paid reports/month.
-- **Webhook race / payment received without report access** — mitigated by `/api/cron/stripe-reconcile` daily backstop + email-me-a-copy at paywall
-- **Wedge dilution under competitive pressure** — explicitly captured in `docs/ROADMAP.md` "Out of scope" section as a self-binding rule; future founder-self should re-read before approving expansion
+- Preliminary Trademark Signal is high-risk
+- Domain Strength is poor (1–2)
+- Strategic Fit is weak
+- Pronunciation/Spelling is weak
+- It is highly similar to a direct competitor
+- It contains a famous mark or protected term
+- It creates strong category confusion
 
-## 10. Open questions (block launch if unanswered)
+These overrides are enforced in `validateReportData`, not trusted from LLM output.
 
-1. ~~**Counsel review of disclaimer + refund SOP + PRD language.**~~ **Resolved 2026-04-25: not engaging counsel.** Rationale: $19 single-use tool with prominent "preliminary screening, not legal clearance" disclaimer + symmetric concession language is appropriately protected for the realistic exposure tier (refund-tier complaints, not litigation). The protection comes from clarity + placement. _Revisit if volume exceeds 500 paid reports/month or if the first refund/dispute pattern reveals language gaps._
-2. **Refund SOP** — _open_. Manual via Stripe dashboard, or automated? What triggers a refund (any complaint, or specific criteria like "missed obvious conflict")? Document the wording and the decision tree before launch so handling is consistent.
-3. **First-traffic plan** — _open, launch gate_. Day-1 channels with expected reach. Default proposal: IndieHackers post + tweet thread + 2 personal-network channels. Without this, "launch" is a deploy that nobody sees.
-4. ~~**Tagline decision.**~~ **Resolved 2026-04-25: option (a) — retire "Own it defensibly" entirely.** Use only the H1 _"Name your brand. Before you commit."_ as the marketing line.
-5. ~~**Report TTL.**~~ **Resolved 2026-04-25: extended KV TTL + JWT + cookie to 7 days.** Storage cost negligible; security trade-off (longer cookie-hijack window) acceptable for a single-use $19 product with no chargeable resources behind the cookie. Auth nonce stays at 24h (single-use). See `.claude/rules/contracts.md`.
-6. **Tier 2 decision deadline** — _open_. Week 4 sharp, or extended if volume is low? Pre-commit a rule (e.g. "extend to week 6 only if <20 paid reports at week 4").
+### 8.1 Domain Strength scale
 
-## 10a. Public sample report (launch requirement)
+| Score | Meaning |
+|---|---|
+| 5 | Exact primary TLD available at normal price, with strong alternatives |
+| 4 | Strong TLD available; primary unavailable but not concerning |
+| 3 | Credible workaround exists, some leakage/confusion risk |
+| 2 | Only weak alternatives available or primary TLD creates concern |
+| 1 | No credible domain path or direct competitor owns the primary domain |
 
-A pre-purchase example report at `/sample` (or similar). Builds trust before payment, especially for a tool customers can't preview-test on their own brief. Should include all paid-tier sections rendered with a believable fictional brief. Anonymize / fictionalize trademark notes to avoid implying we cleared a real-world mark.
+Cap rules (enforced in `validateReportData`):
+- Exact .com taken by a direct competitor → cap at 2
+- Only obscure TLDs available → cap at 2
+- Primary TLD premium-priced beyond early-founder budget → cap at 3
+- Sources disagree → reduce confidence score
 
-## 11. Out of scope for this PRD
+### 8.2 Preliminary Trademark Signal scale
+
+| Score | Meaning |
+|---|---|
+| 5 | No obvious conflicting signal found in checked sources |
+| 4 | Low concern; manual review still recommended |
+| 3 | Some similarity or weak signal; proceed cautiously |
+| 2 | Concerning similarity or category overlap |
+| 1 | Strong conflict signal; avoid or seek legal review immediately |
+
+Language the report **can** use: "preliminary risk appears low", "possible similarity found", "requires manual review", "search coverage was limited", "review with a trademark professional before use."
+
+Language the report must **never** use: "legally safe", "trademark cleared", "available to own", "defensible", "approved", "guaranteed."
+
+---
+
+## 9. Success metrics
+
+**Primary metric — decision-usefulness rate:**
+
+> _"Did this report help you identify at least one name you would seriously consider?"_
+> Target: Yes ≥50%. Yes or Maybe ≥75%.
+
+**Post-launch metrics:**
+
+| Metric | Target | Measurement |
+|---|---|---|
+| Decision-usefulness rate | ≥50% "yes" | One-click post-report survey |
+| Free → paid conversion | >5% | Stripe vs total free preview generations |
+| Report completion rate | >90% | Pipeline success rate |
+| Time to report | p95 <90s | Server-timed |
+| Refund rate | <5% | Stripe |
+| Cost per report (excl. Stripe) | <$0.50 | `cost.ts` telemetry |
+| Total variable cost (incl. Stripe) | <$2.00 | Stripe + cost.ts |
+
+**Learning metrics (track from launch):**
+
+- Did user provide their own candidate names?
+- How many candidate names did they provide?
+- Did user's final choice come from their own names or generated alternatives?
+- Which report section did they value most?
+- Did they download the PDF?
+- Did they request deeper review or legal help?
+
+**Tier 2 signal trigger:** ≥30 paid reports AND (≥30% want deeper checks OR ≥5 explicit $49 willingness-to-pay expressions). Default without signal: do not build.
+
+---
+
+## 10. Risks & assumptions
+
+**New assumptions (testable post-launch):**
+
+1. Founders will pay $19 for a decision report, not just for name generation. _Falsified if users say "ChatGPT can do this" or only value the generated names._
+2. Accepting user-provided candidate names is the core value driver. _Falsified if users skip the candidate name field and rely entirely on generated alternatives._
+3. The two-layer scoring model (Brand Potential + Commitment Readiness) is clearer than a 6-dimension flat score. _Falsified if users ignore the scores and only read the recommendation text._
+4. The wedge holds without expanding into positioning/messaging. _Falsified if a meaningful share of paid customers ask for brand strategy guidance._
+
+**Infrastructure risks (unchanged):**
+
+- Anthropic credit exhaustion / cost spike → `cost.ts` telemetry + Slack alerts; falls back to "uncertain" not 502
+- Signa / EUIPO / WhoisJSON quota exhaustion → graceful degradation per source; coverage notes surface "check unavailable"
+- Customer-claimed missed conflict → disclaimer + refund SOP (see §11 Q2)
+- Webhook race → daily `stripe-reconcile` cron + email-me-a-copy backstop
+
+---
+
+## 11. Open questions
+
+**Blocking before v2 work starts:**
+
+1. **Main flow UX — "evaluate my names" vs "generate names."** The pivot makes user-provided names the primary input, but the UX must still work for founders with zero candidates. Decision: is the candidate name field required (min 1), advisory (encourage ≥3 but allow 0), or fully optional with generation as fallback? This determines intake form validation and prompt architecture.
+
+2. **Minimum candidate count.** If the user has no names, does the product generate starting candidates and frame them as "here are 3 to compare — add your own or proceed with these"? Needs a UX decision before the intake form is rebuilt.
+
+3. **Free preview structure.** Current: 1 fully unlocked candidate, rest blurred. New PRD suggests: top 3 with decision roles + partial matrix teaser. Showing 3 reduces paywall incentive. A/B test before committing; do not change as an assumption.
+
+4. **Scoring weights.** Brand Potential (25/20/20/15/10/10) and Commitment Readiness (30/30/15/10/15) are v1 hypotheses. Treat as defaults; expose transparently in the report; recalibrate against decision-usefulness rate after 100+ reports.
+
+5. **Public sample report.** Must demonstrate the new decision-report positioning (comparison table, decision roles, trade-off explanations, avoid list) — not the old "here are 12 generated names" framing. Build the new report structure first, then create the sample.
+
+**Already resolved:**
+
+- ~~Counsel review~~ — resolved 2026-04-25, not engaging at this stage
+- ~~Tagline~~ — resolved 2026-04-28: v2 tagline "Choose the right name before you commit."
+- ~~Report TTL~~ — resolved 2026-04-25: 7 days
+
+**Still open (pre-launch):**
+
+- **Refund SOP** — manual via Stripe dashboard; criteria and decision tree need documenting in `docs/REFUND_POLICY.md` before launch
+- **First-traffic plan** — channel plan documented in `docs/LAUNCH_PLAN.md`; update post drafts to reflect new positioning before posting
+
+---
+
+## 12. Legal and trust language
+
+Every customer-facing surface must include a clear disclaimer.
+
+**Full version:**
+
+> Namewright provides preliminary naming, domain, and trademark-risk signals to support founder decision-making. It does not provide legal advice or trademark clearance. Before committing to a name, registering a business, or filing a trademark, consult a qualified professional.
+
+**Short version (inline):**
+
+> Preliminary screening only. Not legal advice. Not trademark clearance.
+
+Language to **never** use: "verified trademark risk", "defensible name", "own it", "legally safe", "cleared", "approved."
+
+---
+
+## 13. Out of scope for this PRD
 
 - Implementation sequencing → `docs/ROADMAP.md`
 - System architecture → `docs/ARCHITECTURE.md`
 - Engineering conventions → `CLAUDE.md`
-- Specific past audits (logging, accuracy, complexity) → `README.md` "Internal audits"
+- Specific past audits → `README.md` "Internal audits"
 - Detailed pipeline mechanics → `docs/superpowers/specs/2026-04-22-agent-pipeline-design.md`

@@ -107,97 +107,104 @@ These are real drafts, not outlines. Edit for voice before posting; do not edit 
 
 ### 3.1 Indie Hackers "Show IH" post
 
-**Title:** Namewright — preliminary trademark + domain screening for $19, before you incorporate
+**Title:** Namewright — naming decision report for founders who already have ideas but can't decide
 
 **Body:**
 
 > Hi IH,
 >
-> Built this because I kept doing the same thing every time I picked a name for a side project: ChatGPT for ideas, Google to sanity-check, USPTO TESS for trademarks, WHOIS for domains across `.com` / `.io` / `.ai`. The output of each tab feeds the next. The whole shuffle takes 90 minutes and the data still disagrees with itself — ChatGPT invents trademarked names, USPTO misses phonetic conflicts, WHOIS results vary by registrar.
+> I kept running into the same problem every time I named a side project: I didn't have too few name ideas, I had too many uncertain ones. ChatGPT gave me 40. Friends suggested another 10. I had 5 available domains that still felt wrong. The real problem was choosing — and nothing I tried actually helped me decide.
 >
-> So I built **Namewright** — submit a brief (description, personality, geography, TLD preferences), get 8–12 ranked name candidates with preliminary trademark screening (Signa for USPTO/EUIPO/WIPO, plus optional EUIPO direct cross-check) and domain availability cross-checked across DNS + RDAP + WhoisJSON. Three TLDs per candidate. Top 3 picks called out with reasoning. Under 90 seconds.
+> The "4-tab shuffle" (ChatGPT → Google → USPTO TESS → WHOIS) gives you data, but not a decision. The tabs don't talk to each other. You end up with a spreadsheet and a gut call.
+>
+> So I built **Namewright** — a naming decision report. You bring your candidate names (and/or a brief), it compares them, screens them, and ranks them across Brand Potential and Commitment Readiness. Under 90 seconds.
+>
+> What you get:
+>
+> - Your candidate names evaluated alongside generated alternatives
+> - Best Balanced / Safest / Boldest / Avoid roles assigned to each name
+> - Brand Potential Score (fit, distinctiveness, memorability, clarity, pronunciation, expansion)
+> - Commitment Readiness Score (domain strength, preliminary trademark signal, competitor similarity)
+> - Per-TLD domain status cross-checked across DNS + RDAP + WhoisJSON
+> - Preliminary trademark screening (Signa for USPTO/EUIPO/WIPO)
+> - Rejected names with one-line reasons (so you see what got filtered and why)
+> - PDF export, email-me-a-copy (reports stored permanently — no "link expired" anxiety)
 >
 > Important caveat front and centre: this is **preliminary screening, not legal clearance**. A real trademark application still needs an attorney. Namewright shortens what you hand them — it doesn't replace them.
 >
-> What's in the report:
->
-> - 8–12 candidates with style classification, rationale, and trademark notes
-> - Per-TLD domain status with source-by-source attribution (so you know whether a "taken" answer is from one source or three)
-> - Best / Safest / Boldest top-3 framing
-> - 3–5 rejected names with one-line reasons (so you see what got filtered)
-> - PDF export, email-me-a-copy at paywall (reports persist in R2 — JSON + PDF — and the email is a founder-friendly fallback if you lose the link)
->
 > Sample report (full paid-tier render with a fictional brief): **[link to /sample]**
 >
-> $19 launch price, one-shot, no account, no subscription. Stripe Checkout. Paying once because solo founders pre-incorporation are one-shot users — subscription assumes repeat use that doesn't happen at this scale.
+> $19 one-shot, no account, no subscription. Stripe Checkout.
 >
-> Stack: Next.js 16 (App Router), Anthropic for the naming + synthesis, Signa for the trademark layer, three-source DNS aggregation, Inngest for the async pipeline, Cloudflare R2 for permanent report storage, Postgres + Prisma for user/report records, Vercel KV for transient job state, Resend. Deployed on Vercel.
+> Stack: Next.js 16 (App Router), Anthropic for the evaluation + synthesis, Signa for trademark, three-source DNS aggregation, Inngest for the async pipeline, Cloudflare R2 for permanent report storage. Deployed on Vercel.
 >
-> Would love feedback — especially on the report itself. The honest question I want to test: does this give you at least one name you'd seriously consider? If yes I'm on track; if no, I want to know why.
+> The honest question I want to test: does this report help you identify at least one name you'd seriously consider? If yes I'm on track; if no, I want to know why.
 >
 > [link to namewright.co]
 
-(~340 words. Founder voice. No emoji. No "revolutionary". Discloses the limits of the tool in the second paragraph instead of burying them.)
+(~350 words. Founder voice. No emoji. No "revolutionary". Leads with the decision problem, not the generation pitch.)
 
 ### 3.2 Hacker News "Show HN" post
 
 **Title (≤80 chars):**
 
-> Show HN: Namewright – preliminary trademark + domain screening for $19
+> Show HN: Namewright – naming decision report for founders, $19
 
-(74 chars. No "AI-powered". No "rethinking". No em dash — HN strips them visually anyway. The word "preliminary" is doing real work — it lowers expectations to where the product lives.)
+(63 chars. No "AI-powered". No "rethinking". "Decision report" does the positioning work without overclaiming.)
 
 **Body (2–3 sentences):**
 
-> A naming tool for indie founders pre-incorporation. Submit a brief, get 8–12 ranked candidates with preliminary trademark screening (Signa for USPTO/EUIPO/WIPO + optional EUIPO direct) and domain availability cross-checked across DNS, RDAP, and WhoisJSON. Explicitly preliminary screening, not legal clearance — a real trademark application still needs an attorney. Sample report: [link to /sample]. Happy to answer questions about the pipeline, the cross-source aggregation, or why I'm charging $19 instead of running a subscription.
+> A naming decision tool for indie founders pre-incorporation. Bring your own candidate names (or start from scratch), get them compared, scored, and ranked with preliminary trademark screening (Signa for USPTO/EUIPO/WIPO + optional EUIPO direct) and domain strength analysis cross-checked across DNS, RDAP, and WhoisJSON. Explicitly preliminary screening, not legal clearance — a real trademark application still needs an attorney. Sample report: [link to /sample]. Happy to answer questions about the decision framework, the pipeline, or why I'm charging $19 instead of running a subscription.
 
-(80 words. Names the inputs and the outputs. States the limitation upfront. Offers technical detail proactively because the HN audience will ask about pipeline architecture either way.)
+(80 words. Leads with "your own candidate names." States the limitation upfront. Offers technical detail proactively because the HN audience will ask about pipeline architecture either way.)
 
 ### 3.3 Twitter thread (6 tweets)
 
-> **[1/6]** Picking a brand name as a solo founder means doing the same 4-tab shuffle every time:
+> **[1/6]** Picking a startup name as a solo founder doesn't fail because you have no ideas.
 >
-> ChatGPT → Google → USPTO TESS → WHOIS across .com, .io, .ai
+> It fails because you have too many uncertain ones.
 >
-> Each tab feeds the next. 90 minutes per cycle. The data disagrees with itself.
+> ChatGPT gives you 40. Friends suggest 10. You have 5 available domains that feel wrong.
 >
-> I got tired of it.
+> The real problem is deciding. Not generating.
 
-> **[2/6]** ChatGPT invents names that are already trademarked.
+> **[2/6]** The "4-tab shuffle" doesn't solve it:
 >
-> USPTO TESS misses phonetic conflicts ("Klarity" vs "Clarity").
+> ChatGPT → Google → USPTO TESS → WHOIS
 >
-> WHOIS results disagree across registrars depending on whose cache you hit.
+> Each tab gives you data. None of them give you a decision.
 >
-> The 4-tab shuffle is unreliable, and there's no way to tell which tab is wrong.
+> You end up with a spreadsheet and a gut call.
 
 > **[3/6]** So I built Namewright.
 >
-> Submit a brief. Get 8–12 ranked name candidates with:
-> – preliminary trademark screening (Signa: USPTO + EUIPO + WIPO)
-> – domain availability cross-checked across 3 sources (DNS + RDAP + WhoisJSON)
-> – per-TLD status, not just .com
+> Bring your candidate names. It compares, scores, and ranks them:
+> – Brand Potential Score (fit, distinctiveness, memorability, clarity)
+> – Commitment Readiness Score (domain strength, preliminary trademark signal)
+> – Best Balanced / Safest / Boldest / Avoid
 > – under 90 seconds
 
-> **[4/6]** [SCREENSHOT: sample report — Best/Safest/Boldest top-3 framing with cross-source domain status visible]
+> **[4/6]** [SCREENSHOT: sample report — decision matrix with Best Balanced / Safest / Boldest roles assigned, domain confidence matrix visible]
 >
-> Important: this is preliminary screening, not legal clearance. A real trademark application still needs an attorney. Namewright shortens what you hand them.
+> Your own names evaluated alongside generated alternatives. Rejected names shown with reasons.
+>
+> Preliminary screening, not legal clearance — a trademark attorney still needs to sign off before you file.
 
 > **[5/6]** $19 one-shot. No account, no subscription.
 >
-> Solo founders pre-incorporation are usually one-shot users — subscription assumes repeat use that doesn't happen.
+> Solo founders pre-incorporation are one-shot users — subscription assumes repeat use that doesn't happen.
 >
 > Sample report (full paid-tier render): [link to /sample]
 
 > **[6/6]** Live now: namewright.co
 >
-> The honest question I'd love your help testing: does the report give you at least one name you'd seriously consider for a real project?
+> The question I'm testing: does this report help you identify at least one name you'd seriously consider?
 >
-> If yes I'm on track. If no, please tell me why — that's the signal I need.
+> If yes I'm on track. If no — I need to know why.
 >
 > [link to namewright.co]
 
-(All ≤280 chars. Hook is the pain (4-tab shuffle), middle reveals the product + sample, close asks for the killer-metric signal directly. Screenshot placeholder is in tweet 4.)
+(All ≤280 chars. Hook is the decision problem (too many options), not the 4-tab shuffle. Middle shows the decision framework. Screenshot is in tweet 4 — show the decision matrix, not just the name list.)
 
 ---
 
