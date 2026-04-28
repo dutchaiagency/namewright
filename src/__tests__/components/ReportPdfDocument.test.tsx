@@ -192,6 +192,22 @@ describe('ReportPdfDocument', () => {
     expect(screen.queryByText(/^TOP PICKS$/i)).not.toBeInTheDocument()
   })
 
+  it('floats top-pick candidates to the top even if the LLM ranked them lower', () => {
+    const base = makeReport().candidates[0]
+    const report = makeReport({
+      candidates: [
+        { ...base, name: 'Filler1' },
+        { ...base, name: 'Filler2' },
+        { ...base, name: 'Filler3' },
+        { ...base, name: 'Vettaro' },
+      ],
+      topPicks: [{ name: 'Vettaro', reasoning: 'Best option.', nextSteps: 'File USPTO.' }],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    const candidateLabels = screen.getAllByText(/^\d{2}\.\s+\w+$/).map((el) => el.textContent || '')
+    expect(candidateLabels[0]).toMatch(/Vettaro/)
+  })
+
   it('renders the trademark risk as a categorical pill (not inline text)', () => {
     const report = makeReport({
       candidates: [{ ...makeReport().candidates[0], trademarkRisk: 'high' as const }],

@@ -71,9 +71,21 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
       </section>
 
       {(() => {
-        const usable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
+        const rawUsable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
         const considered = report.candidates.filter((c) => deriveUsability(c) === 'considered')
         const topPickByName = new Map(report.topPicks.map((p) => [p.name, p] as const))
+        // Float top-pick candidates to the top in the order topPicks gives us.
+        // Validators only partition usable/unusable — they don't enforce that
+        // top picks come first — so this guarantees the inline TOP-PICK badge
+        // and reasoning are visible above the fold even if the LLM's ranking
+        // drifts.
+        const topPickOrder = new Map(report.topPicks.map((p, i) => [p.name, i] as const))
+        const usable = [...rawUsable].sort((a, b) => {
+          const ai = topPickOrder.has(a.name) ? (topPickOrder.get(a.name) as number) : Infinity
+          const bi = topPickOrder.has(b.name) ? (topPickOrder.get(b.name) as number) : Infinity
+          if (ai !== bi) return ai - bi
+          return rawUsable.indexOf(a) - rawUsable.indexOf(b)
+        })
         return (
           <>
             <section className="mb-14">

@@ -369,8 +369,19 @@ function CandidatePdfRow({
 }
 
 export function ReportPdfDocument({ report, today }: { report: ReportData; today: string }) {
-  const usable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
+  const rawUsable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
   const considered = report.candidates.filter((c) => deriveUsability(c) === 'considered')
+  // Float top-pick candidates to the top in the order topPicks gives us.
+  // Validators only partition usable/unusable — they don't enforce that top
+  // picks come first — so this guarantees the inline TOP-PICK badge and
+  // reasoning are visible above the fold even if the LLM's ranking drifts.
+  const topPickOrder = new Map(report.topPicks.map((p, i) => [p.name, i] as const))
+  const usable = [...rawUsable].sort((a, b) => {
+    const ai = topPickOrder.has(a.name) ? (topPickOrder.get(a.name) as number) : Infinity
+    const bi = topPickOrder.has(b.name) ? (topPickOrder.get(b.name) as number) : Infinity
+    if (ai !== bi) return ai - bi
+    return rawUsable.indexOf(a) - rawUsable.indexOf(b)
+  })
 
   return (
     <Document title="Namewright Brand Research Report">
@@ -449,8 +460,8 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
             availability changes daily.
           </Text>
           <Text style={s.ctaItem}>
-            2. Commission a formal trademark clearance search at IP Australia (or your primary
-            jurisdiction) before filing — typical cost AUD $200-400.
+            2. Commission a formal trademark clearance search in your primary jurisdiction (USPTO,
+            EUIPO, IP Australia, or equivalent) before filing.
           </Text>
           <Text style={s.ctaItem}>
             3. Take this report to a trademark attorney for a 30-min consult — they&apos;ll work
