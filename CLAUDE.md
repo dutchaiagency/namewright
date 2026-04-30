@@ -1,6 +1,6 @@
 @AGENTS.md
 
-# Namewright — Brand Name Research Tool
+# Namewright — Naming Decision Report for Founders
 
 ## Build & Dev
 
@@ -91,9 +91,13 @@ Stripe payment → `/api/auth` GET → consume KV nonce → verify Stripe `payme
 
 ## Product positioning
 
-Namewright is a **naming tool + preliminary trademark/domain screening**, not a brand strategy consultant and not legal clearance. Positioning statements, messaging pillars, target audience articulation, tone-of-voice, and visual identity are explicitly out of scope. Customers bring implicit strategy (via description + personality + geography inputs); we consume it, we don't derive it. Keep this distinction when writing prompts, copy, or new features — reaching upward into consulting scope devalues the core wedge.
+Namewright is a **naming decision report**, not a name generator and not a brand strategy consultant. The core value is helping founders compare their own name candidates against generated alternatives, screen obvious domain and trademark concerns, and identify which names are worth committing to. Generation is supporting infrastructure — the decision artifact is the product.
 
-See `README.md` ("Product positioning") and `docs/ROADMAP.md` (Tier 2 "Brand Kit" expansion) for the full framing.
+Positioning statements, messaging pillars, target audience articulation, tone-of-voice, and visual identity are explicitly out of scope. Customers bring their own name ideas and implicit strategy (via description + personality + geography inputs + candidate names); we evaluate and decide, we don't derive strategy from scratch. Keep this distinction when writing prompts, copy, or new features — reaching into consulting scope or pure generation devalues the decision-report wedge.
+
+Language guardrails: never use "verified", "cleared", "defensible", "legally safe", "ownable", or "trademark approved" in any user-facing surface or LLM prompt.
+
+See `README.md` ("Product positioning") and `docs/PRD.md` for the full v2 framing.
 
 ## Environment Variables
 
