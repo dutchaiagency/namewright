@@ -246,6 +246,60 @@ const s = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 4,
   },
+  execSummaryBox: {
+    marginBottom: 20,
+    padding: 12,
+    borderWidth: 0.5,
+    borderColor: '#e5e7eb',
+    borderStyle: 'solid',
+    backgroundColor: '#fafafa',
+  },
+  execSummaryLabel: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 1.5,
+    marginBottom: 8,
+    fontFamily: 'Helvetica-Bold',
+  },
+  execPickRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  execPickRole: {
+    fontSize: 7,
+    color: '#9ca3af',
+    letterSpacing: 1,
+    width: 110,
+  },
+  execPickName: {
+    fontSize: 9,
+    fontFamily: 'Helvetica-Bold',
+    color: '#111827',
+    marginRight: 6,
+  },
+  execPickReasoning: {
+    fontSize: 8,
+    color: '#6b7280',
+    flex: 1,
+    lineHeight: 1.4,
+    fontFamily: 'Helvetica-Oblique',
+  },
+  execAvoidRow: {
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  execAvoidText: {
+    fontSize: 8,
+    color: '#9ca3af',
+  },
+  execRecommendation: {
+    marginTop: 8,
+    fontSize: 8.5,
+    color: '#374151',
+    lineHeight: 1.5,
+    fontFamily: 'Helvetica-Oblique',
+  },
   alternatesBlock: { marginTop: 4 },
   alternatesLabel: {
     fontSize: 7,
@@ -387,6 +441,12 @@ function CandidatePdfRow({
   )
 }
 
+const EXEC_ROLES: Array<{ label: string; key: 'best' | 'safe' | 'bold' }> = [
+  { label: 'Best Balanced', key: 'best' },
+  { label: 'Safest', key: 'safe' },
+  { label: 'Boldest', key: 'bold' },
+]
+
 export function ReportPdfDocument({ report, today }: { report: ReportData; today: string }) {
   const rawUsable = report.candidates.filter((c) => deriveUsability(c) === 'usable')
   const considered = report.candidates.filter((c) => deriveUsability(c) === 'considered')
@@ -402,12 +462,43 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
     return rawUsable.indexOf(a) - rawUsable.indexOf(b)
   })
 
+  const triadMap = new Map<string, ReportData['candidates'][number]>()
+  for (const c of report.candidates) {
+    if (c.triadLabel && c.triadLabel !== 'avoid') triadMap.set(c.triadLabel, c)
+  }
+  const avoidNames = report.candidates.filter((c) => c.triadLabel === 'avoid').map((c) => c.name)
+  const topPickByName = new Map(report.topPicks.map((p) => [p.name, p] as const))
+
   return (
-    <Document title="Namewright Brand Research Report">
+    <Document title="Namewright Naming Decision Report">
       <Page size="A4" style={s.page}>
         <View style={s.header}>
           <Text style={s.brand}>NAMEWRIGHT</Text>
           <Text style={s.date}>{today}</Text>
+        </View>
+
+        <View style={s.execSummaryBox} wrap={false}>
+          <Text style={s.execSummaryLabel}>EXECUTIVE SUMMARY</Text>
+          {EXEC_ROLES.map(({ label, key }) => {
+            const candidate = triadMap.get(key)
+            if (!candidate) return null
+            const pick = topPickByName.get(candidate.name)
+            return (
+              <View key={key} style={s.execPickRow}>
+                <Text style={s.execPickRole}>{label.toUpperCase()}</Text>
+                <Text style={s.execPickName}>{candidate.name}</Text>
+                {pick && <Text style={s.execPickReasoning}>{pick.reasoning}</Text>}
+              </View>
+            )
+          })}
+          {avoidNames.length > 0 && (
+            <View style={s.execAvoidRow}>
+              <Text style={s.execAvoidText}>Avoid: {avoidNames.join(', ')}</Text>
+            </View>
+          )}
+          {report.recommendation && (
+            <Text style={s.execRecommendation}>{report.recommendation}</Text>
+          )}
         </View>
 
         <View style={s.section}>

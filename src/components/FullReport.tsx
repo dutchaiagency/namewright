@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { ReportData } from '@/lib/types'
+import type { ReportData, Candidate } from '@/lib/types'
 import { CandidateRow } from './CandidateRow'
 import { PdfExportButton } from './PdfExportButton'
 import { AffiliateLinks } from './AffiliateLinks'
@@ -26,6 +26,268 @@ const VERIFY_LINKS = [
   { label: 'EUIPO trademark search (EU)', url: 'https://www.tmdn.org/tmview/' },
   { label: 'WHOIS domain lookup', url: 'https://www.whois.com/whois/' },
 ]
+
+const TRIAD_LABELS: Record<string, string> = {
+  best: 'Best Balanced Choice',
+  safe: 'Safest Choice',
+  bold: 'Boldest Choice',
+}
+
+function tradeoffLine(c: Candidate): string {
+  if (c.trademarkRisk === 'high') return 'Trademark concern'
+  if (c.trademarkRisk === 'moderate') return 'Trademark risk'
+  const domainStatuses = Object.values(c.domains.tlds)
+  if (
+    domainStatuses.length > 0 &&
+    domainStatuses.every((s) => s === 'taken' || s === 'likely taken')
+  )
+    return 'Domain limited'
+  return 'Review before committing'
+}
+
+function sourceBadgeLabel(source?: Candidate['source']): string {
+  if (source === 'user_provided') return 'Your idea'
+  if (source === 'generated') return 'Generated'
+  return 'Candidate'
+}
+
+function ExecRecommendation({ report }: { report: ReportData }) {
+  const byTriad = new Map<string, Candidate>()
+  for (const c of report.candidates) {
+    if (c.triadLabel && c.triadLabel !== 'avoid') byTriad.set(c.triadLabel, c)
+  }
+  const avoidNames = report.candidates.filter((c) => c.triadLabel === 'avoid').map((c) => c.name)
+
+  const topPickByName = new Map(report.topPicks.map((p) => [p.name, p] as const))
+
+  return (
+    <section
+      className="mb-10 reveal-item"
+      style={{
+        animationDelay: '160ms',
+        border: '1px solid var(--color-border)',
+        borderRadius: 8,
+        padding: '20px 24px',
+        backgroundColor: 'var(--color-bg-soft, #f9fafb)',
+      }}
+    >
+      <p
+        className="mono text-[10px] tracking-widest uppercase mb-4"
+        style={{ color: 'var(--color-text-4)' }}
+      >
+        Executive Recommendation
+      </p>
+
+      <div className="flex flex-col gap-3 mb-5">
+        {(['best', 'safe', 'bold'] as const).map((label) => {
+          const candidate = byTriad.get(label)
+          if (!candidate) return null
+          const pick = topPickByName.get(candidate.name)
+          return (
+            <div key={label} className="flex items-baseline gap-3">
+              <span
+                className="mono text-[10px] tracking-widest uppercase shrink-0"
+                style={{ color: 'var(--color-text-4)', width: 140 }}
+              >
+                {TRIAD_LABELS[label]}
+              </span>
+              <span
+                className="display font-semibold"
+                style={{ color: 'var(--color-text-1)', fontSize: 15 }}
+              >
+                {candidate.name}
+              </span>
+              {pick && (
+                <span
+                  className="mono text-[11px] leading-relaxed"
+                  style={{ color: 'var(--color-text-3)' }}
+                >
+                  — {pick.reasoning}
+                </span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      {avoidNames.length > 0 && (
+        <p className="mono text-[11px] mb-4" style={{ color: 'var(--color-text-4)' }}>
+          <span className="uppercase tracking-widest" style={{ marginRight: 6 }}>
+            Avoid:
+          </span>
+          {avoidNames.join(', ')}
+        </p>
+      )}
+
+      {report.recommendation && (
+        <p
+          className="text-sm leading-relaxed mb-4"
+          style={{ color: 'var(--color-text-2)', fontStyle: 'italic' }}
+        >
+          {report.recommendation}
+        </p>
+      )}
+
+      <p className="mono text-[11px]" style={{ color: 'var(--color-text-4)' }}>
+        Recommended next action: Shortlist top picks, verify domains with your registrar, and run a
+        professional trademark review before public launch.
+      </p>
+    </section>
+  )
+}
+
+function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
+  if (candidates.length === 0) return null
+  return (
+    <section className="mb-10 reveal-item" style={{ animationDelay: '170ms' }}>
+      <div
+        className="flex items-baseline justify-between mb-3 pb-3"
+        style={{ borderBottom: '1px solid var(--color-border)' }}
+      >
+        <p
+          className="mono text-[10px] tracking-widest uppercase"
+          style={{ color: 'var(--color-text-4)' }}
+        >
+          Decision Matrix
+        </p>
+      </div>
+
+      {/* Desktop table — hidden on mobile */}
+      <div className="hidden lg:block overflow-x-auto">
+        <table className="w-full" style={{ borderCollapse: 'collapse', fontSize: 12 }}>
+          <thead>
+            <tr>
+              {[
+                'Name',
+                'Source',
+                'Role',
+                'Brand Potential',
+                'Commitment Readiness',
+                'Main trade-off',
+              ].map((h) => (
+                <th
+                  key={h}
+                  className="mono text-left text-[10px] tracking-widest uppercase pb-2 pr-4"
+                  style={{ color: 'var(--color-text-4)', fontWeight: 400 }}
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {candidates.map((c) => (
+              <tr key={c.name} style={{ borderTop: '1px solid var(--color-border)' }}>
+                <td
+                  className="py-2 pr-4 display font-semibold"
+                  style={{ color: 'var(--color-text-1)', fontSize: 13 }}
+                >
+                  {c.name}
+                </td>
+                <td className="py-2 pr-4">
+                  <span
+                    className="mono text-[10px] tracking-wide uppercase px-2 py-0.5 rounded"
+                    style={{
+                      color: 'var(--color-text-3)',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  >
+                    {sourceBadgeLabel(c.source)}
+                  </span>
+                </td>
+                <td className="py-2 pr-4">
+                  {c.triadLabel ? (
+                    <span
+                      className="mono text-[10px] tracking-wide uppercase px-2 py-0.5 rounded"
+                      style={{
+                        color: 'var(--color-text-3)',
+                        border: '1px solid var(--color-border)',
+                      }}
+                    >
+                      {c.triadLabel === 'best'
+                        ? 'Best balanced'
+                        : c.triadLabel === 'safe'
+                          ? 'Safest'
+                          : c.triadLabel === 'bold'
+                            ? 'Boldest'
+                            : 'Avoid'}
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--color-text-4)' }}>—</span>
+                  )}
+                </td>
+                <td className="py-2 pr-4 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
+                  {c.scores?.brandPotential != null ? c.scores.brandPotential : '—'}
+                </td>
+                <td className="py-2 pr-4 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
+                  {c.scores?.commitmentReadiness != null ? c.scores.commitmentReadiness : '—'}
+                </td>
+                <td className="py-2 mono text-[11px]" style={{ color: 'var(--color-text-3)' }}>
+                  {tradeoffLine(c)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile — simplified 3-column */}
+      <div className="lg:hidden overflow-x-auto">
+        <table className="w-full" style={{ borderCollapse: 'collapse', fontSize: 12 }}>
+          <thead>
+            <tr>
+              {['Name', 'Role', 'Brand Potential'].map((h) => (
+                <th
+                  key={h}
+                  className="mono text-left text-[10px] tracking-widest uppercase pb-2 pr-4"
+                  style={{ color: 'var(--color-text-4)', fontWeight: 400 }}
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {candidates.map((c) => (
+              <tr key={c.name} style={{ borderTop: '1px solid var(--color-border)' }}>
+                <td
+                  className="py-2 pr-4 display font-semibold"
+                  style={{ color: 'var(--color-text-1)', fontSize: 13 }}
+                >
+                  {c.name}
+                </td>
+                <td className="py-2 pr-4">
+                  {c.triadLabel ? (
+                    <span
+                      className="mono text-[10px] tracking-wide uppercase px-2 py-0.5 rounded"
+                      style={{
+                        color: 'var(--color-text-3)',
+                        border: '1px solid var(--color-border)',
+                      }}
+                    >
+                      {c.triadLabel === 'best'
+                        ? 'Best balanced'
+                        : c.triadLabel === 'safe'
+                          ? 'Safest'
+                          : c.triadLabel === 'bold'
+                            ? 'Boldest'
+                            : 'Avoid'}
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--color-text-4)' }}>—</span>
+                  )}
+                </td>
+                <td className="py-2 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
+                  {c.scores?.brandPotential != null ? c.scores.brandPotential : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
 
 export function FullReport({ report, reportId }: { report: ReportData; reportId?: string }) {
   const today = new Date().toLocaleDateString('en-GB', {
@@ -69,6 +331,10 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
           and a qualified IP attorney before filing or registering.
         </aside>
       </section>
+
+      <ExecRecommendation report={report} />
+
+      <DecisionMatrix candidates={report.candidates} />
 
       {(() => {
         const rawUsable = report.candidates.filter((c) => deriveUsability(c) === 'usable')

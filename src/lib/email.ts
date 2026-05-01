@@ -113,7 +113,7 @@ interface RenderedEmail {
 // spam-filter heuristics). Inline CSS only — most email clients strip <style>.
 export function renderReportEmail(report: ReportData): RenderedEmail {
   const topPick = report.topPicks[0]?.name ?? 'your name candidates'
-  const subject = `Your Namewright report — ${topPick}`
+  const subject = `Your Naming Decision Report — ${topPick}`
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -127,6 +127,8 @@ export function renderReportEmail(report: ReportData): RenderedEmail {
       <div style="width:6px;height:6px;border-radius:50%;background:#b87333;"></div>
       <span style="font-family:Georgia,'Source Serif 4',serif;font-style:italic;font-weight:600;font-size:14px;letter-spacing:-0.01em;">Namewright</span>
     </div>
+
+    ${renderExecSummaryHtml(report)}
 
     <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 12px;">Brief</p>
     <p style="font-family:Georgia,'Source Serif 4',serif;font-size:22px;line-height:1.4;margin:0 0 32px;color:#1a1108;">${escapeHtml(report.summary)}</p>
@@ -180,6 +182,53 @@ export function renderReportEmail(report: ReportData): RenderedEmail {
 
   const text = renderReportEmailText(report)
   return { subject, html, text }
+}
+
+const EXEC_ROLE_LABELS: Record<string, string> = {
+  best: 'Best Balanced',
+  safe: 'Safest',
+  bold: 'Boldest',
+}
+
+function renderExecSummaryHtml(report: ReportData): string {
+  const triadMap = new Map<string, string>()
+  const avoidNames: string[] = []
+  for (const c of report.candidates) {
+    if (c.triadLabel === 'avoid') {
+      avoidNames.push(c.name)
+    } else if (c.triadLabel) {
+      triadMap.set(c.triadLabel, c.name)
+    }
+  }
+
+  const pickRows = (['best', 'safe', 'bold'] as const)
+    .map((key) => {
+      const name = triadMap.get(key)
+      if (!name) return ''
+      return `<tr>
+        <td style="padding:3px 16px 3px 0;font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;">${EXEC_ROLE_LABELS[key]}</td>
+        <td style="padding:3px 0;font-family:Georgia,'Source Serif 4',serif;font-weight:700;font-size:14px;color:#1a1108;">${escapeHtml(name)}</td>
+      </tr>`
+    })
+    .join('')
+
+  const avoidLine =
+    avoidNames.length > 0
+      ? `<p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;margin:8px 0 0;">Avoid: <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#5c4a36;">${escapeHtml(avoidNames.join(', '))}</span></p>`
+      : ''
+
+  const recommendationLine = report.recommendation
+    ? `<p style="font-family:Georgia,'Source Serif 4',serif;font-size:14px;font-style:italic;color:#5c4a36;margin:12px 0 0;line-height:1.6;">${escapeHtml(report.recommendation)}</p>`
+    : ''
+
+  if (!pickRows && !avoidLine && !recommendationLine) return ''
+
+  return `<div style="margin-bottom:28px;padding:16px 20px;border:1px solid #e5dccd;border-radius:6px;background:#fdfaf3;">
+    <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 10px;">Executive Summary</p>
+    ${pickRows ? `<table style="border-collapse:collapse;margin:0;">${pickRows}</table>` : ''}
+    ${avoidLine}
+    ${recommendationLine}
+  </div>`
 }
 
 function renderTopPicksHtml(topPicks: ReportData['topPicks']): string {
@@ -334,7 +383,7 @@ function riskColorHex(risk: string): string {
 
 function renderReportEmailText(report: ReportData): string {
   const lines: string[] = []
-  lines.push('NAMEWRIGHT REPORT')
+  lines.push('NAMEWRIGHT NAMING DECISION REPORT')
   lines.push('='.repeat(60))
   lines.push('')
   lines.push('BRIEF')

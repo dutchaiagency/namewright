@@ -73,6 +73,12 @@ export function FreePreview({
         {candidates.map((c, i) => (
           <CandidateRow key={c.name} c={c} index={i} previewLocked={i > 0} />
         ))}
+        {totalCount > candidates.length && (
+          <p className="mono text-[11px] mt-4" style={{ color: 'var(--color-text-4)' }}>
+            + {totalCount - candidates.length} more candidates in the full report — including the
+            decision matrix and complete scoring.
+          </p>
+        )}
       </section>
 
       <section className="relative">

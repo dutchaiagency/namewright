@@ -42,7 +42,7 @@ describe('ReportPdfDocument', () => {
 
   it('renders the recommendation when present', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
-    expect(screen.getByText('Strategic guidance here.')).toBeInTheDocument()
+    expect(screen.getAllByText('Strategic guidance here.').length).toBeGreaterThan(0)
   })
 
   it('renders the mechanism string when present on a candidate', () => {
@@ -183,7 +183,7 @@ describe('ReportPdfDocument', () => {
     expect(screen.getByText(/SAFEST CHOICE/i)).toBeInTheDocument()
     expect(screen.getByText(/BOLDEST CHOICE/i)).toBeInTheDocument()
     expect(screen.getByText(/BEST BALANCED CHOICE/i)).toBeInTheDocument()
-    expect(screen.getByText('Safe option.')).toBeInTheDocument()
+    expect(screen.getAllByText('Safe option.').length).toBeGreaterThan(0)
     expect(screen.getByText('File USPTO.')).toBeInTheDocument()
   })
 
@@ -237,5 +237,47 @@ describe('ReportPdfDocument', () => {
     expect(
       screen.getByText(/1\s*=\s*poor.*5\s*=\s*neutral.*10\s*=\s*exceptional/i)
     ).toBeInTheDocument()
+  })
+
+  it('renders the executive summary section with top picks', () => {
+    const base = makeReport().candidates[0]
+    const report = makeReport({
+      candidates: [
+        { ...base, triadLabel: 'best' },
+        { ...base, name: 'Saferly', triadLabel: 'safe' },
+        { ...base, name: 'Boldco', triadLabel: 'bold' },
+      ],
+      topPicks: [
+        { name: 'Acmely', reasoning: 'Balanced.', nextSteps: 'File USPTO.' },
+        { name: 'Saferly', reasoning: 'Low risk.', nextSteps: 'Register .com.' },
+        { name: 'Boldco', reasoning: 'Distinctive.', nextSteps: 'File EUIPO.' },
+      ],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getByText('EXECUTIVE SUMMARY')).toBeInTheDocument()
+    expect(screen.getByText('BEST BALANCED')).toBeInTheDocument()
+    expect(screen.getByText('SAFEST')).toBeInTheDocument()
+    expect(screen.getByText('BOLDEST')).toBeInTheDocument()
+  })
+
+  it('renders the avoid list in executive summary when candidates have triadLabel avoid', () => {
+    const base = makeReport().candidates[0]
+    const report = makeReport({
+      candidates: [
+        { ...base, triadLabel: 'best' },
+        { ...base, name: 'BadName', triadLabel: 'avoid' },
+      ],
+      topPicks: [{ name: 'Acmely', reasoning: 'Best.', nextSteps: 'n' }],
+    })
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.getAllByText(/BadName/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Avoid:/i)).toBeInTheDocument()
+  })
+
+  it('renders the executive summary safely when no candidates have triadLabel avoid', () => {
+    const report = makeReport()
+    render(<ReportPdfDocument report={report} today="26 April 2026" />)
+    expect(screen.queryByText(/Avoid:/i)).not.toBeInTheDocument()
+    expect(screen.getByText('EXECUTIVE SUMMARY')).toBeInTheDocument()
   })
 })
