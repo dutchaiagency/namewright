@@ -334,6 +334,24 @@ function formatScoreKey(key: string): string {
     .trim()
 }
 
+// Score scales per the v2 type system:
+// - brandPotential, commitmentReadiness: 0–100 (server-computed aggregates)
+// - domainStrength, trademarkSignal: 1–5
+// - all others (sub-dimensions): 1–10
+const SCORE_100_KEYS = new Set(['brandPotential', 'commitmentReadiness'])
+const SCORE_5_KEYS = new Set(['domainStrength', 'trademarkSignal'])
+
+function scoreMax(key: string): number {
+  if (SCORE_100_KEYS.has(key)) return 100
+  if (SCORE_5_KEYS.has(key)) return 5
+  return 10
+}
+
+function normalizeScorePercent(value: number, key: string): number {
+  const max = scoreMax(key)
+  return Math.min(100, Math.max(0, (value / max) * 100))
+}
+
 function CandidatePdfRow({
   c,
   rank,
@@ -401,19 +419,28 @@ function CandidatePdfRow({
       )}
       {c.scores && (
         <View>
-          <Text style={s.scoreLegend}>Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional</Text>
           <View style={s.scoresBlock}>
-            {Object.entries(c.scores).map(([key, value]) => (
-              <View key={key} style={s.scoreItem}>
-                <View style={s.scoreLabelRow}>
-                  <Text style={s.scoreLabel}>{formatScoreKey(key)}</Text>
-                  <Text style={s.scoreValue}>{value}/10</Text>
+            {Object.entries(c.scores).map(([key, value]) => {
+              const max = scoreMax(key)
+              return (
+                <View key={key} style={s.scoreItem}>
+                  <View style={s.scoreLabelRow}>
+                    <Text style={s.scoreLabel}>{formatScoreKey(key)}</Text>
+                    <Text style={s.scoreValue}>
+                      {value}/{max}
+                    </Text>
+                  </View>
+                  <View style={s.scoreBarTrack}>
+                    <View
+                      style={[
+                        s.scoreBarFill,
+                        { width: `${normalizeScorePercent(value as number, key)}%` },
+                      ]}
+                    />
+                  </View>
                 </View>
-                <View style={s.scoreBarTrack}>
-                  <View style={[s.scoreBarFill, { width: `${(value as number) * 10}%` }]} />
-                </View>
-              </View>
-            ))}
+              )
+            })}
           </View>
         </View>
       )}
@@ -522,7 +549,7 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
 
         {usable.length > 0 && (
           <View style={s.section}>
-            <Text style={s.sectionLabel}>AVAILABLE NOW — {usable.length}</Text>
+            <Text style={s.sectionLabel}>RECOMMENDED CANDIDATES — {usable.length}</Text>
             <View style={s.divider} />
             {usable.map((c, i) => {
               const topPick = report.topPicks.find((p) => p.name === c.name)
@@ -554,20 +581,12 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
           </View>
         )}
 
-        {report.recommendation && (
-          <View style={s.section} wrap={false}>
-            <Text style={s.sectionLabel}>RECOMMENDATION</Text>
-            <View style={s.divider} />
-            <Text style={s.recommendation}>{report.recommendation}</Text>
-          </View>
-        )}
-
         <View style={s.ctaSection} wrap={false}>
           <Text style={s.ctaLabel}>TAKE ACTION THIS WEEK</Text>
           <Text style={s.ctaItem}>
             1. Attempt to register the top-pick domain (
-            {report.topPicks[0]?.name ?? 'your top pick'}.io / .co) at a registrar — domain
-            availability changes daily.
+            {report.topPicks[0]?.name ?? 'your top pick'}) at a registrar — domain availability
+            changes daily.
           </Text>
           <Text style={s.ctaItem}>
             2. Commission a formal trademark clearance search in your primary jurisdiction (USPTO,
@@ -575,14 +594,15 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
           </Text>
           <Text style={s.ctaItem}>
             3. Take this report to a trademark attorney for a 30-min consult — they&apos;ll work
-            from this rather than starting cold, typically saving 1-2 billable hours.
+            from this rather than starting cold.
           </Text>
         </View>
 
         <View wrap={false}>
           <Text style={s.disclaimer}>
-            Not legal advice. AI-assisted research as of {today}. Domain and trademark data is
-            preliminary — verify with a domain registrar and a qualified IP attorney before filing.
+            Preliminary research, not legal clearance. This report screens candidates against
+            trademark databases and domain registries. Verify with a domain registrar and a
+            qualified IP attorney before filing or registering. Data as of {today}.
           </Text>
         </View>
       </Page>

@@ -34,15 +34,45 @@ const TRIAD_LABELS: Record<string, string> = {
 }
 
 function tradeoffLine(c: Candidate): string {
-  if (c.trademarkRisk === 'high') return 'Trademark concern'
-  if (c.trademarkRisk === 'moderate') return 'Trademark risk'
+  // Priority 1: Trademark is the hardest blocker
+  if (c.trademarkRisk === 'high') return 'High trademark risk'
+  if (c.trademarkRisk === 'moderate') return 'Moderate trademark risk'
+
+  // Priority 2: Domain availability
   const domainStatuses = Object.values(c.domains.tlds)
   if (
     domainStatuses.length > 0 &&
     domainStatuses.every((s) => s === 'taken' || s === 'likely taken')
   )
-    return 'Domain limited'
-  return 'Review before committing'
+    return 'No domains available'
+
+  // Priority 3: Surface the weakest scoring dimension
+  if (c.scores) {
+    const dims: Array<{ label: string; value: number; max: number }> = []
+    if (c.scores.distinctiveness != null)
+      dims.push({ label: 'Distinctiveness', value: c.scores.distinctiveness, max: 10 })
+    if (c.scores.clarity != null) dims.push({ label: 'Clarity', value: c.scores.clarity, max: 10 })
+    if (c.scores.pronunciationSpelling != null)
+      dims.push({ label: 'Pronunciation', value: c.scores.pronunciationSpelling, max: 10 })
+    if (c.scores.competitorSimilarity != null)
+      dims.push({ label: 'Competitor overlap', value: c.scores.competitorSimilarity, max: 10 })
+    if (c.scores.domainStrength != null)
+      dims.push({ label: 'Domain Strength', value: c.scores.domainStrength, max: 5 })
+
+    const weakest = dims.reduce<{ label: string; value: number; max: number } | null>(
+      (worst, d) => {
+        const norm = d.value / d.max
+        if (!worst || norm < worst.value / worst.max) return d
+        return worst
+      },
+      null
+    )
+    if (weakest && weakest.value / weakest.max < 0.5) {
+      return `${weakest.label} ${weakest.value}/${weakest.max}`
+    }
+  }
+
+  return 'Strong overall'
 }
 
 function sourceBadgeLabel(source?: Candidate['source']): string {
@@ -163,6 +193,8 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
                 'Role',
                 'Brand Potential',
                 'Commitment Readiness',
+                'Domain',
+                'TM Signal',
                 'Main trade-off',
               ].map((h) => (
                 <th
@@ -222,6 +254,12 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
                 <td className="py-2 pr-4 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
                   {c.scores?.commitmentReadiness != null ? c.scores.commitmentReadiness : '—'}
                 </td>
+                <td className="py-2 pr-4 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
+                  {c.scores?.domainStrength != null ? `${c.scores.domainStrength}/5` : '—'}
+                </td>
+                <td className="py-2 pr-4 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
+                  {c.scores?.trademarkSignal != null ? `${c.scores.trademarkSignal}/5` : '—'}
+                </td>
                 <td className="py-2 mono text-[11px]" style={{ color: 'var(--color-text-3)' }}>
                   {tradeoffLine(c)}
                 </td>
@@ -231,15 +269,15 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
         </table>
       </div>
 
-      {/* Mobile — simplified 3-column */}
+      {/* Mobile — 4-column with key decision data */}
       <div className="lg:hidden overflow-x-auto">
         <table className="w-full" style={{ borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
             <tr>
-              {['Name', 'Role', 'Brand Potential'].map((h) => (
+              {['Name', 'Role', 'BP', 'CR'].map((h) => (
                 <th
                   key={h}
-                  className="mono text-left text-[10px] tracking-widest uppercase pb-2 pr-4"
+                  className="mono text-left text-[10px] tracking-widest uppercase pb-2 pr-3"
                   style={{ color: 'var(--color-text-4)', fontWeight: 400 }}
                 >
                   {h}
@@ -251,12 +289,12 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
             {candidates.map((c) => (
               <tr key={c.name} style={{ borderTop: '1px solid var(--color-border)' }}>
                 <td
-                  className="py-2 pr-4 display font-semibold"
+                  className="py-2 pr-3 display font-semibold"
                   style={{ color: 'var(--color-text-1)', fontSize: 13 }}
                 >
                   {c.name}
                 </td>
-                <td className="py-2 pr-4">
+                <td className="py-2 pr-3">
                   {c.triadLabel ? (
                     <span
                       className="mono text-[10px] tracking-wide uppercase px-2 py-0.5 rounded"
@@ -266,19 +304,22 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
                       }}
                     >
                       {c.triadLabel === 'best'
-                        ? 'Best balanced'
+                        ? 'Best'
                         : c.triadLabel === 'safe'
-                          ? 'Safest'
+                          ? 'Safe'
                           : c.triadLabel === 'bold'
-                            ? 'Boldest'
+                            ? 'Bold'
                             : 'Avoid'}
                     </span>
                   ) : (
                     <span style={{ color: 'var(--color-text-4)' }}>—</span>
                   )}
                 </td>
-                <td className="py-2 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
+                <td className="py-2 pr-3 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
                   {c.scores?.brandPotential != null ? c.scores.brandPotential : '—'}
+                </td>
+                <td className="py-2 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
+                  {c.scores?.commitmentReadiness != null ? c.scores.commitmentReadiness : '—'}
                 </td>
               </tr>
             ))}
@@ -363,7 +404,7 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
                   className="mono text-[10px] tracking-widest uppercase"
                   style={{ color: 'var(--color-text-4)' }}
                 >
-                  Available now — ranked
+                  Recommended candidates
                 </p>
                 <span className="mono text-[11px] ink-softer">
                   {usable.length} {usable.length === 1 ? 'candidate' : 'candidates'}
@@ -447,29 +488,6 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
         </section>
       )}
 
-      {report.recommendation && (
-        <section
-          className="mb-14 pb-10 reveal-item"
-          style={{
-            borderBottom: '1px solid var(--color-border)',
-            animationDelay: `${(report.topPicks.length + report.candidates.length + 2) * 100}ms`,
-          }}
-        >
-          <p
-            className="mono text-[10px] tracking-widest uppercase mb-3"
-            style={{ color: 'var(--color-text-4)' }}
-          >
-            Recommendation
-          </p>
-          <p
-            className="display text-xl font-normal leading-snug"
-            style={{ color: 'var(--color-text-1)', letterSpacing: '-0.015em' }}
-          >
-            {report.recommendation}
-          </p>
-        </section>
-      )}
-
       {report.rejectedCandidates && report.rejectedCandidates.length > 0 && (
         <RejectedNames candidates={report.rejectedCandidates} />
       )}
@@ -492,15 +510,13 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
       <section className="mb-14">
         <p className="text-xs ink-softer leading-relaxed">
           <strong style={{ color: 'var(--color-text-3)' }}>
-            A research short-list, not a legal opinion.
+            Preliminary research, not legal clearance.
           </strong>{' '}
-          This report cross-checks selected registry sources (USPTO + EUIPO via Signa, WIPO Madrid)
-          against real domain availability (DNS + RDAP + WhoisJSON) and ranks candidates against
-          unregisterability criteria. It is preliminary screening, not legal clearance — a name
-          flagged as low-risk here may still conflict with marks not in our sources, and a name
-          flagged high-risk may still be defensibly registrable. Take it to a trademark attorney for
-          formal clearance; they&apos;ll work from this instead of starting cold, typically saving
-          1–2 billable hours ($300–600 at standard rates). Registry data as of {today}.
+          This report screens candidates against trademark databases (USPTO + EUIPO via Signa, WIPO
+          Madrid) and domain registries (DNS + RDAP + WhoisJSON). A name flagged as low-risk may
+          still conflict with marks not in our sources, and a name flagged high-risk may still be
+          defensibly registrable. Take your shortlist to a trademark attorney for formal clearance —
+          they&apos;ll work from this report instead of starting cold. Registry data as of {today}.
         </p>
       </section>
 

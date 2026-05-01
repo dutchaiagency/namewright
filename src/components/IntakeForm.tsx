@@ -18,10 +18,10 @@ const PERSONALITIES = [
 const GEOGRAPHIES = ['US-first', 'Global', 'Australia / APAC', 'Europe', 'China / Asia']
 
 const PIPELINE_STEPS = [
-  'Generating candidates',
-  'Checking trademarks',
-  'Checking domains',
-  'Synthesising report',
+  'Analysing your brief',
+  'Screening candidates',
+  'Checking domains & trademarks',
+  'Building decision report',
 ]
 
 // Dev-only toggle state — picks between mock fixture and real pipeline per-request.
@@ -49,6 +49,8 @@ export function IntakeForm() {
   })
   const [candidateNamesRaw, setCandidateNamesRaw] = useState('')
   const [candidateNamesError, setCandidateNamesError] = useState<string | null>(null)
+  const [avoidNamesRaw, setAvoidNamesRaw] = useState('')
+  const [avoidNamesError, setAvoidNamesError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadingStep, setLoadingStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -88,11 +90,15 @@ export function IntakeForm() {
     if (typeof window !== 'undefined') window.localStorage.setItem(PIPELINE_MODE_KEY, next)
   }
 
+  const tldsSelected = form.tlds.length > 0
+
   const canSubmit =
     form.description.trim().length > 10 &&
     form.personality &&
     form.geography &&
-    candidateNamesError === null
+    tldsSelected &&
+    candidateNamesError === null &&
+    avoidNamesError === null
 
   useEffect(() => {
     if (!loading) return
@@ -106,6 +112,7 @@ export function IntakeForm() {
     setError(null)
     try {
       const { names: candidateNames } = parseCandidateNames(candidateNamesRaw)
+      const { names: avoidNames } = parseCandidateNames(avoidNamesRaw)
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (DEV_MODE) {
         headers['x-dev-mock-pipeline'] = pipelineMode === 'mock' ? '1' : '0'
@@ -116,6 +123,7 @@ export function IntakeForm() {
         body: JSON.stringify({
           ...form,
           candidateNames: candidateNames.length > 0 ? candidateNames : undefined,
+          avoidNames: avoidNames.length > 0 ? avoidNames : undefined,
         }),
       })
       const data = await res.json()
@@ -191,29 +199,37 @@ export function IntakeForm() {
                 'linear-gradient(to bottom, transparent, black 10%, black 90%, transparent)',
             }}
           >
-            <div className="text-zinc-500">[System] Initializing pipeline...</div>
+            <div className="text-zinc-500">[System] Initializing decision pipeline...</div>
             {loadingStep >= 0 && (
-              <div className="text-emerald-500">[Agent] Synthesizing brief criteria.</div>
+              <div className="text-emerald-500">[Agent] Parsing brief and constraints.</div>
             )}
             {loadingStep >= 1 && (
-              <div className="text-zinc-400">[Agent] Generating candidate batch...</div>
+              <div className="text-zinc-400">
+                [Agent] Evaluating your candidates + generating alternatives...
+              </div>
             )}
             {loadingStep >= 1 && (
               <div className="text-emerald-500">
-                [Agent] 12 candidates generated. Initiating parallel verification.
+                [Agent] Candidate pool ready. Initiating parallel screening.
               </div>
             )}
             {loadingStep >= 2 && (
-              <div className="text-zinc-400">[Signa] Querying USPTO TESS database...</div>
+              <div className="text-zinc-400">
+                [Signa] Screening USPTO + EUIPO trademark databases...
+              </div>
             )}
             {loadingStep >= 2 && (
-              <div className="text-emerald-500">[Signa] Cross-referencing EUIPO records...</div>
+              <div className="text-emerald-500">
+                [DNS] Checking domain availability across TLDs...
+              </div>
             )}
             {loadingStep >= 3 && (
-              <div className="text-zinc-400">[DNS] Probing Layer 1 availability...</div>
+              <div className="text-zinc-400">
+                [Scoring] Computing Brand Potential + Commitment Readiness...
+              </div>
             )}
             {loadingStep >= 3 && (
-              <div className="text-zinc-400">[RDAP] Resolving Layer 2 WHOIS...</div>
+              <div className="text-zinc-400">[Matrix] Assigning decision roles...</div>
             )}
 
             <div className="flex gap-2 text-white font-bold animate-pulse-fast mt-4">
@@ -280,15 +296,14 @@ export function IntakeForm() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-16">
         <div className="col-span-1 lg:col-span-5 space-y-6">
           <h1 className="serif text-5xl md:text-7xl font-medium tracking-tight leading-[0.9] text-[#111111]">
-            Name your brand.
+            Choose the right name
             <br />
-            <span className="italic text-[#787774]">Before you commit.</span>
+            <span className="italic text-[#787774]">before you commit.</span>
           </h1>
           <p className="text-lg text-[#787774] leading-relaxed max-w-md">
-            Get a high-fidelity naming report including our{' '}
-            <strong>Strategic Decision Triad</strong> (Safe vs. Bold),{' '}
-            <strong>6-dimension candidate scores</strong>, and full transparency into trademark and
-            domain signals.
+            Bring your name ideas — or start from scratch. Namewright compares, screens, and ranks
+            candidates using <strong>Brand Potential</strong>, <strong>Commitment Readiness</strong>
+            , domain strength, and preliminary trademark signals.
           </p>
         </div>
 
@@ -496,10 +511,45 @@ export function IntakeForm() {
                   ) : (
                     <p className="mono text-[11px] text-[#787774]">
                       Add up to {CANDIDATE_NAME_MAX_COUNT} names — one per line or comma-separated.
-                      We&apos;ll evaluate yours first, then generate alternatives for comparison.
+                      We currently only support standard Latin letters (A-Z) and numbers.
                     </p>
                   )
                 })()
+              )}
+            </div>
+
+            {/* 07 / Competitors or names to avoid */}
+            <div className="space-y-3">
+              <label className="mono text-[10px] font-bold uppercase tracking-widest text-[#FF4F00]">
+                07 / Competitors or names to avoid{' '}
+                <span className="text-[#787774] font-normal lowercase">(optional)</span>
+              </label>
+              <textarea
+                value={avoidNamesRaw}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setAvoidNamesRaw(val)
+                  if (val.trim() === '') {
+                    setAvoidNamesError(null)
+                  } else {
+                    const { error: err } = parseCandidateNames(val)
+                    setAvoidNamesError(err)
+                  }
+                }}
+                placeholder={`e.g. Acme, Globex, Initech`}
+                aria-label="Competitors or names to avoid"
+                className="w-full bg-[#FBFBFA] border border-[#EAEAEA] p-4 font-sans text-sm focus:border-[#FF4F00] focus:ring-1 focus:ring-[#FF4F00] outline-none transition-all resize-none min-h-[80px]"
+                style={{
+                  borderColor: avoidNamesError ? '#ef4444' : undefined,
+                }}
+              />
+              {avoidNamesError ? (
+                <p className="mono text-[11px] text-red-500">{avoidNamesError}</p>
+              ) : (
+                <p className="mono text-[11px] text-[#787774]">
+                  Add up to {CANDIDATE_NAME_MAX_COUNT} names to avoid generating — one per line or
+                  comma-separated.
+                </p>
               )}
             </div>
 

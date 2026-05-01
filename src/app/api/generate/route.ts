@@ -168,6 +168,47 @@ export async function POST(req: Request) {
     if (trimmed.length > 0) candidateNames = trimmed
   }
 
+  // avoidNames — optional array of founder-provided competitors or names to avoid
+  let avoidNames: string[] | undefined
+  if (body.avoidNames !== undefined) {
+    if (!Array.isArray(body.avoidNames)) {
+      log.warn({ event: 'validation_failed', reason: 'avoidnames_not_array' }, 'request rejected')
+      return NextResponse.json({ error: 'avoidNames must be an array' }, { status: 400 })
+    }
+    const entries = body.avoidNames as unknown[]
+    const nonString = entries.find((n) => typeof n !== 'string')
+    if (nonString !== undefined) {
+      log.warn(
+        { event: 'validation_failed', reason: 'avoidname_not_string', value: nonString },
+        'request rejected'
+      )
+      return NextResponse.json(
+        { error: 'Each avoidNames entry must be a string.' },
+        { status: 400 }
+      )
+    }
+    const raw = entries as string[]
+    if (raw.length > CANDIDATE_NAME_MAX_COUNT) {
+      log.warn({ event: 'validation_failed', reason: 'avoidnames_too_many' }, 'request rejected')
+      return NextResponse.json(
+        { error: `Please enter at most ${CANDIDATE_NAME_MAX_COUNT} avoid names.` },
+        { status: 400 }
+      )
+    }
+    for (const name of raw) {
+      const err = validateCandidateNameEntry(name.trim())
+      if (err) {
+        log.warn(
+          { event: 'validation_failed', reason: 'avoidname_invalid', name },
+          'request rejected'
+        )
+        return NextResponse.json({ error: err }, { status: 400 })
+      }
+    }
+    const trimmed = raw.map((n) => n.trim()).filter(Boolean)
+    if (trimmed.length > 0) avoidNames = trimmed
+  }
+
   // Dev-only header — lets the IntakeForm toggle override DEV_MOCK_PIPELINE
   // per-request. Production hard-refuses this header inside generateReport
   // (VERCEL_ENV=production check), so it can never affect paying users.
@@ -196,6 +237,7 @@ export async function POST(req: Request) {
           tlds,
           nameType,
           candidateNames,
+          avoidNames,
         },
         requestId,
         jobId,

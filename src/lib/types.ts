@@ -152,6 +152,7 @@ export interface GenerateRequest {
   tlds: string[]
   nameType: 'company' | 'product'
   candidateNames?: string[]
+  avoidNames?: string[]
 }
 
 export interface GenerateResponse {

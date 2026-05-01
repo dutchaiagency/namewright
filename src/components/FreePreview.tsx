@@ -68,7 +68,7 @@ export function FreePreview({
           className="mono text-[10px] tracking-widest uppercase mb-6"
           style={{ color: 'var(--color-text-4)' }}
         >
-          Top 3 candidates
+          Preview of your naming decision report
         </p>
         {candidates.map((c, i) => (
           <CandidateRow key={c.name} c={c} index={i} previewLocked={i > 0} />
@@ -146,8 +146,9 @@ export function FreePreview({
               className="ink-soft mb-6 max-w-xs mx-auto leading-relaxed"
               style={{ fontSize: 14, fontWeight: 300 }}
             >
-              Full report includes top 3 picks with next steps, detailed trademark notes, and all
-              domain alternatives.
+              Unlock the full decision report: complete decision matrix, Brand Potential and
+              Commitment Readiness scores, Domain Strength, preliminary trademark signals, Avoid
+              list, PDF export, email copy, and recommended next steps.
             </p>
 
             <div className="max-w-xs mx-auto mb-5 text-left">

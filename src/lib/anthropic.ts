@@ -1187,7 +1187,12 @@ const ASCII_ONLY_CAVEAT =
 
 async function callGenerateCandidatesOnce(
   req: GenerateRequest,
-  opts: { requestId?: string; retryReason?: 'homoglyph'; excludeNames?: string[] }
+  opts: {
+    requestId?: string
+    retryReason?: 'homoglyph'
+    excludeNames?: string[]
+    avoidNames?: string[]
+  }
 ): Promise<{
   proposals: CandidateProposal[]
   filteredCandidates: import('./types').RejectedCandidate[]
@@ -1197,11 +1202,15 @@ async function callGenerateCandidatesOnce(
     (opts.excludeNames?.length ?? 0) > 0
       ? `\n\nFounder's name ideas (already included — do NOT generate these or close variants):\n${opts.excludeNames!.map((n) => `- ${n}`).join('\n')}\n\nGenerate distinct, complementary alternatives only.`
       : ''
+  const avoidNote =
+    (opts.avoidNames?.length ?? 0) > 0
+      ? `\n\nNames to avoid (competitors, prior art, or names the founder dislikes — do NOT generate any name that is identical, phonetically similar, or could be confused with these):\n${opts.avoidNames!.map((n) => `- ${n}`).join('\n')}`
+      : ''
   const userMessage = `Product: ${req.description}
 Name type: ${req.nameType === 'product' ? 'product within an existing company' : 'company entity'}
 Brand personality: ${req.personality}
 Constraints: ${req.constraints || 'none'}
-Primary market: ${req.geography}${asciiCaveat}${exclusionNote}
+Primary market: ${req.geography}${asciiCaveat}${exclusionNote}${avoidNote}
 
 Generate brand name candidates as a JSON array.`
 
@@ -1288,7 +1297,7 @@ Generate brand name candidates as a JSON array.`
 
 export async function generateCandidates(
   req: GenerateRequest,
-  opts: { requestId?: string; excludeNames?: string[] } = {}
+  opts: { requestId?: string; excludeNames?: string[]; avoidNames?: string[] } = {}
 ): Promise<{
   proposals: CandidateProposal[]
   filteredCandidates: import('./types').RejectedCandidate[]
@@ -1387,9 +1396,14 @@ export async function synthesiseReport(
     niceClassConfidence?: 'inferred' | 'fallback'
     rejectedCandidates?: import('./types').RejectedCandidate[]
     candidateNames?: string[]
+    avoidNames?: string[]
   } = {}
 ): Promise<ReportData> {
   const userNameSet = new Set((opts.candidateNames ?? []).map((n) => n.toLowerCase().trim()))
+  const avoidNote =
+    (opts.avoidNames?.length ?? 0) > 0
+      ? `\n\nNames to avoid (competitors or names the founder dislikes — do NOT select these as topPicks and note any candidate with a similar name that it may cause confusion):\n${opts.avoidNames!.map((n) => `- ${n}`).join('\n')}`
+      : ''
 
   const candidateLines = verified
     .map((v) => {
@@ -1440,7 +1454,7 @@ ${domainLines}`
 Name type: ${req.nameType === 'product' ? 'product within an existing company' : 'company entity'}
 Brand personality: ${req.personality}
 Constraints: ${req.constraints || 'none'}
-Primary market: ${req.geography}${niceClassCaveat}${rejectedLines}
+Primary market: ${req.geography}${niceClassCaveat}${avoidNote}${rejectedLines}
 
 Verified candidates:
 
@@ -1908,7 +1922,11 @@ export async function generateReport(
   let niceClassResult: NiceClassResult
   try {
     const [genRes, ncRes] = await Promise.all([
-      generateCandidates(reqWithTlds, { requestId, excludeNames: userCandidateNames }),
+      generateCandidates(reqWithTlds, {
+        requestId,
+        excludeNames: userCandidateNames,
+        avoidNames: req.avoidNames,
+      }),
       inferNiceClass(reqWithTlds, { requestId }),
     ])
     proposals = genRes.proposals
@@ -2020,6 +2038,7 @@ export async function generateReport(
       niceClassConfidence: niceClassResult.confidence,
       rejectedCandidates: filteredCandidates,
       candidateNames: userCandidateNames.length > 0 ? userCandidateNames : undefined,
+      avoidNames: req.avoidNames,
     })
   } catch (err) {
     throw tagStage('synthesise-report', err)
