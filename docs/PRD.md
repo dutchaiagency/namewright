@@ -72,10 +72,10 @@ This ICP is attractive because they:
 **Not targeting:**
 
 - Founders who have zero name ideas (they can still use Namewright — the product will generate starting candidates — but the primary value prop is decision-making, not generation)
-- Restaurants, cafes, clinics, salons, or local businesses requiring local-market brand strategy
-- Founders who need logos, visual identity, positioning, messaging, or brand guidelines
-- Enterprises or legal teams needing formal trademark clearance
-- Post-incorporation businesses needing rebranding strategy
+- Local-only businesses (restaurants, cafes, clinics) where local-market proximity and signage matter more than brand distinctiveness
+- Founders requiring full brand identity (logos, colors, typography, positioning decks)
+- Enterprises or legal teams needing formal, defensive trademark clearance
+- Post-incorporation businesses undergoing full strategic rebranding
 
 ---
 
@@ -109,28 +109,28 @@ This ICP is attractive because they:
 
 ### 5.1 Current state (v2 implemented — shipped)
 
-| Surface              | Behaviour                                                                                                                                                                                                                                      |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Intake form**      | Description, personality, geography, constraints, TLDs, **Candidate name input** (max 10)                                                                                                                                                      |
-| **Request pipeline** | Evaluates founder-provided names first, then generates alternatives; identifies candidate `source: 'user_provided' \| 'generated'`                                                                                                             |
-| **Free preview**     | 3 candidates, basic decision roles, no trademark notes, no domain status — designed for trust + FOMO                                                                                                                                           |
-| **Paid report**      | 8–12 candidates with: style, rationale, mechanism, **Brand Potential** (6 dims) + **Commitment Readiness** (3 dims) scores, trademark risk, domain matrix, **Decision Matrix**, **Triad Recommendations** (Best/Safe/Bold), and **Avoid list** |
-| **Validation**       | `validateReportInvariants` enforces red-flag overrides: a name cannot be Best Balanced if trademark risk is high or domain strength is 1–2.                                                                                                    |
-| **PDF export**       | Server-side render via `@react-pdf/renderer` inside Inngest job, stored in R2; auth-gated download.                                                                                                                                            |
-| **Email-me-a-copy**  | Optional at paywall via Resend                                                                                                                                                                                                                 |
-| **Auth/History**     | $19 one-shot, Stripe Checkout, JWT-cookie auth, magic-link `/my-reports` history.                                                                                                                                                              |
-| **Health Check**     | `/api/health` validates Postgres, R2, KV, and required env vars.                                                                                                                                                                               |
+| Surface              | Behaviour                                                                                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Intake form**      | Description, personality, geography, constraints, TLDs, **Candidate name input** (max 10)                                                                                                            |
+| **Request pipeline** | Evaluates founder-provided names first, then generates alternatives; identifies candidate `source: 'user_provided' \| 'generated'`                                                                   |
+| **Free preview**     | 3 candidates, basic decision roles, no trademark notes, no domain status — designed for trust + FOMO                                                                                                 |
+| **Paid report**      | 8–12 evaluated candidates (including founder-provided) with style, mechanism, **Brand Potential** + **Commitment Readiness** scores, trademark signal notes, domain matrix, and **Decision Roles**.  |
+| **Validation**       | Deterministic red-flag overrides in `validateReportData`: a name cannot be "Best Balanced" if trademark risk is high, domain strength is weak (1–2), or strategic fit is poor — regardless of score. |
+| **PDF export**       | Server-side render via `@react-pdf/renderer` inside Inngest job, stored in R2; auth-gated download.                                                                                                  |
+| **Email-me-a-copy**  | Optional at paywall via Resend                                                                                                                                                                       |
+| **Auth/History**     | $19 one-shot, Stripe Checkout, JWT-cookie auth, magic-link `/my-reports` history.                                                                                                                    |
+| **Health Check**     | `/api/health` validates Postgres, R2, KV, and required env vars.                                                                                                                                     |
 
 ### 5.2 Current focus (Phase D — Calibration & Launch Readiness)
 
-| Change                         | Description                                                                                                                             | Priority |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| **Report quality calibration** | Recalibrate synthesis prompt to ensure `triadLabel` and `scores` correctly reflect the underlying trademark and domain signals.         | P0       |
-| **Stripe smoke tests**         | Verify webhook reconciliation and post-payment report generation in production-like environment.                                        | P0       |
-| **Public sample report**       | Ensure the `/sample` report uses the v2 structure (Decision matrix, triad roles, avoid list) and is generated from the latest pipeline. | P0       |
-| **"Avoid" list refinement**    | Ensure names with high trademark risk or poor domain status are consistently moved to the `Avoid` category and excluded from top picks. | P1       |
-| **Error boundary hardening**   | Implement fallback UI for cases where R2/KV metadata retrieval fails during PDF generation.                                             | P1       |
-| **Post-launch analytics**      | Track `source` distribution (user vs generated) and decision-usefulness rate.                                                           | P2       |
+| Change                         | Description                                                                                                                                                             | Priority |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| **Synthesis Calibration**      | Fine-tune the synthesis prompt to ensure `triadLabel` and `scores` consistently reflect the underlying trademark (Signa) and domain (DNS/Whois) signals.                | P0       |
+| **Public Sample Report**       | Regenerate the `/sample` report to showcase the v2 "Decision Matrix" positioning (User candidates, triad roles, avoid list) using the latest production-grade pipeline. | P0       |
+| **Stripe Smoke Test**          | Final end-to-end verification of webhook reconciliation and report fulfillment in a production-like environment.                                                        | P0       |
+| **Error Handling Fallbacks**   | Implement graceful UI fallbacks for edge cases where R2 metadata retrieval or PDF generation encounters latency or transient failure.                                   | P1       |
+| **"Avoid" Thresholding**       | Refine the logic for auto-rejection to ensure names with fatal trademark or domain flaws are strictly moved to the "Avoid" list and excluded from recommendations.      | P1       |
+| **Decision-Usefulness Survey** | Implement the one-click "Did this help you decide?" survey to measure the primary success metric (§9).                                                                  | P2       |
 
 ### 5.3 Quality guardrails (unchanged, still apply)
 
@@ -207,26 +207,24 @@ Measures whether the founder can responsibly move forward.
 
 Each report assigns names into roles:
 
-| Role                 | Meaning                                                         |
-| -------------------- | --------------------------------------------------------------- |
-| Best Balanced Choice | Best trade-off between brand potential and commitment readiness |
-| Safest Choice        | Lower-risk, clearer, more practical option                      |
-| Boldest Choice       | Most memorable/distinctive, with trade-offs explicitly stated   |
-| Avoid                | Too weak, risky, generic, or confusing to pursue                |
+| Role                     | Meaning                                                         |
+| ------------------------ | --------------------------------------------------------------- |
+| **Safest Choice**        | Lower-risk, clearer, more practical option                      |
+| **Boldest Choice**       | Most memorable/distinctive, with trade-offs explicitly stated   |
+| **Best Balanced Choice** | Best trade-off between brand potential and commitment readiness |
+| **Avoid**                | Too weak, risky, generic, or confusing to pursue                |
 
 ### Red flag overrides
 
-Numerical scoring is not sufficient — some issues override the composite score. A name **cannot** be Best Balanced Choice if any of:
+Numerical scoring alone is insufficient — high-risk signals must override composite scores. A name **cannot** be assigned a recommendation role (Safe/Bold/Best) if any fatal red flags are detected:
 
-- Preliminary Trademark Signal is high-risk
-- Domain Strength is poor (1–2)
-- Strategic Fit is weak
-- Pronunciation/Spelling is weak
-- It is highly similar to a direct competitor
-- It contains a famous mark or protected term
-- It creates strong category confusion
+- **Trademark Override**: Preliminary Trademark Signal is 1–2 (high risk/strong conflict).
+- **Domain Override**: Domain Strength is 1–2 (no credible path or direct competitor owns the .com).
+- **Strategy Override**: Strategic Fit score is below 3/5.
+- **Linguistic Override**: Pronunciation/Spelling is weak enough to create credible market confusion.
+- **Brand Override**: Highly similar to a direct competitor or contains a famous mark.
 
-These overrides are enforced in `validateReportData`, not trusted from LLM output.
+These overrides are enforced programmatically in `validateReportData` to ensure the report remains a reliable decision-ready document.
 
 ### 8.1 Domain Strength scale
 
@@ -306,39 +304,42 @@ Language the report must **never** use: "legally safe", "trademark cleared", "av
 
 - Anthropic credit exhaustion / cost spike → `cost.ts` telemetry + Slack alerts; falls back to "uncertain" not 502
 - Signa / EUIPO / WhoisJSON quota exhaustion → graceful degradation per source; coverage notes surface "check unavailable"
-- Customer-claimed missed conflict → disclaimer + refund SOP (see §11 Q2)
+- Customer-claimed missed conflict → disclaimer + internal refund playbook (see `docs/REFUND_POLICY.md`)
 - Webhook race → daily `stripe-reconcile` cron + email-me-a-copy backstop
 
 ---
 
 ## 11. Open questions
 
-**Blocking before v2 work starts:**
+**Current focus (Phase D):**
 
-1. **Main flow UX — "evaluate my names" vs "generate names."** The pivot makes user-provided names the primary input, but the UX must still work for founders with zero candidates. Decision: is the candidate name field required (min 1), advisory (encourage ≥3 but allow 0), or fully optional with generation as fallback? This determines intake form validation and prompt architecture.
+1. **Prompt Calibration.** Confirm that the scoring and role-assignment logic accurately weights Signa results and Whois data without hallucination.
+2. **Launch Gate: Sample Report.** The `/sample` report must be updated to the v2 structure. This is the primary conversion asset; until it demonstrates the "Decision Matrix" wedge, we do not drive traffic.
+3. **Internal Refund Playbook.** Operational details for handling Stripe refunds are documented in [REFUND_POLICY.md](file:///Users/michaelluo/Development/brand-strategy-agent/docs/REFUND_POLICY.md).
+4. **Traffic Launch Plan.** The Day-1 channel plan is documented in [LAUNCH_PLAN.md](file:///Users/michaelluo/Development/brand-strategy-agent/docs/LAUNCH_PLAN.md).
 
-2. **Minimum candidate count.** If the user has no names, does the product generate starting candidates and frame them as "here are 3 to compare — add your own or proceed with these"? Needs a UX decision before the intake form is rebuilt.
-
-3. **Free preview structure.** Current: 1 fully unlocked candidate, rest blurred. New PRD suggests: top 3 with decision roles + partial matrix teaser. Showing 3 reduces paywall incentive. A/B test before committing; do not change as an assumption.
-
-4. **Scoring weights.** Brand Potential (25/20/20/15/10/10) and Commitment Readiness (30/30/15/10/15) are v1 hypotheses. Treat as defaults; expose transparently in the report; recalibrate against decision-usefulness rate after 100+ reports.
-
-5. **Public sample report.** Must demonstrate the new decision-report positioning (comparison table, decision roles, trade-off explanations, avoid list) — not the old "here are 12 generated names" framing. Build the new report structure first, then create the sample.
-
-**Already resolved:**
+**Resolved:**
 
 - ~~Counsel review~~ — resolved 2026-04-25, not engaging at this stage
 - ~~Tagline~~ — resolved 2026-04-28: v2 tagline "Choose the right name before you commit."
 - ~~Report TTL~~ — resolved 2026-04-25: 7 days
-
-**Still open (pre-launch):**
-
-- **Refund SOP** — manual via Stripe dashboard; criteria and decision tree need documenting in `docs/REFUND_POLICY.md` before launch
-- **First-traffic plan** — channel plan documented in `docs/LAUNCH_PLAN.md`; update post drafts to reflect new positioning before posting
+- ~~Intake Flow~~ — resolved 2026-04-28: Candidate names are advisory (encouraged but optional).
+- ~~Free Preview~~ — resolved 2026-04-28: 3 candidates with roles (designed for trust + FOMO).
 
 ---
 
-## 12. Legal and trust language
+## 12. Current launch gate
+
+We do not scale traffic or post to launch channels (§2 of `LAUNCH_PLAN.md`) until:
+
+1. `/sample` report is live and uses the latest v2 pipeline output.
+2. Stripe manual checkout + webhook reconciliation is verified in production.
+3. `/api/health` returns all checks as green in production environment.
+4. Disclaimer prominence (≥14px) is verified on the landing and result pages.
+
+---
+
+## 13. Legal and trust language
 
 Every customer-facing surface must include a clear disclaimer.
 
