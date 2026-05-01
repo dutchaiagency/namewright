@@ -2206,7 +2206,6 @@ describe('Phase B scoring', () => {
     })
 
     it('forces triadLabel to avoid for considered usability', async () => {
-      const verified = [makeVerifiedCandidate('No域', 'low', { com: 'taken', io: 'taken' })]
       mockCreate.mockResolvedValue(
         makeToolResponse('record_report', {
           summary: '.',
