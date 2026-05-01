@@ -37,7 +37,7 @@ export function validateCandidateNameEntry(name: string): string | null {
   if (name.includes('://') || name.includes('@'))
     return 'Candidate names should be names, not URLs or emails.'
   if (/\.\w{2,6}$/.test(name)) return 'Candidate names should be names, not URLs or domains.'
-  if (!/^[a-zA-Z0-9\s'\-]+$/.test(name))
+  if (!/^[a-zA-Z0-9 '\-]+$/.test(name))
     return 'Some candidate names contain unsupported characters.'
   return null
 }

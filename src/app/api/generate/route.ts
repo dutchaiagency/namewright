@@ -131,7 +131,19 @@ export async function POST(req: Request) {
       )
       return NextResponse.json({ error: 'candidateNames must be an array' }, { status: 400 })
     }
-    const raw = (body.candidateNames as unknown[]).filter((n) => typeof n === 'string') as string[]
+    const entries = body.candidateNames as unknown[]
+    const nonString = entries.find((n) => typeof n !== 'string')
+    if (nonString !== undefined) {
+      log.warn(
+        { event: 'validation_failed', reason: 'candidatename_not_string', value: nonString },
+        'request rejected'
+      )
+      return NextResponse.json(
+        { error: 'Each candidateNames entry must be a string.' },
+        { status: 400 }
+      )
+    }
+    const raw = entries as string[]
     if (raw.length > CANDIDATE_NAME_MAX_COUNT) {
       log.warn(
         { event: 'validation_failed', reason: 'candidatenames_too_many' },

@@ -169,6 +169,30 @@ describe('POST /api/generate', () => {
     expect(res.status).toBe(400)
   })
 
+  it('returns 400 for candidateNames containing tab or newline characters', async () => {
+    const req = makeRequest({
+      description: 'A note-taking app',
+      personality: 'Playful / approachable',
+      geography: 'US-first',
+      candidateNames: ['Acme\tIgnore'],
+    })
+    const res = await POST(req)
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 400 when a candidateNames entry is not a string', async () => {
+    const req = makeRequest({
+      description: 'A note-taking app',
+      personality: 'Playful / approachable',
+      geography: 'US-first',
+      candidateNames: ['Noteflow', 123],
+    })
+    const res = await POST(req)
+    expect(res.status).toBe(400)
+    const json = await res.json()
+    expect(json.error).toMatch(/string/)
+  })
+
   it('deduplicates candidateNames case-insensitively before dispatch', async () => {
     const req = makeRequest({
       description: 'A note-taking app',
