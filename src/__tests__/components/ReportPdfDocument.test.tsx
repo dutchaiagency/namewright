@@ -69,24 +69,24 @@ describe('ReportPdfDocument', () => {
         {
           ...makeReport().candidates[0],
           scores: {
-            nameQuality: 8,
             strategicFit: 7,
-            trademarkSignal: 9,
-            domainSignal: 8,
-            differentiation: 7,
-            expansionPotential: 6,
+            distinctiveness: 8,
+            memorability: 8,
+            clarity: 7,
+            pronunciationSpelling: 9,
+            expansionFlexibility: 7,
           },
         },
       ],
     })
     render(<ReportPdfDocument report={report} today="26 April 2026" />)
     for (const label of [
-      /name quality/i,
       /strategic fit/i,
-      /trademark signal/i,
-      /domain signal/i,
-      /differentiation/i,
-      /expansion potential/i,
+      /distinctiveness/i,
+      /memorability/i,
+      /clarity/i,
+      /pronunciation/i,
+      /expansion/i,
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
@@ -142,7 +142,7 @@ describe('ReportPdfDocument', () => {
     render(<ReportPdfDocument report={makeReport()} today="26 April 2026" />)
     expect(screen.getByText(/take action/i)).toBeInTheDocument()
     expect(screen.getAllByText(/register/i).length).toBeGreaterThan(0)
-    expect(screen.getByText(/clearance/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/clearance/i).length).toBeGreaterThan(0)
   })
 
   it('CTA references the top pick name', () => {
@@ -223,20 +223,20 @@ describe('ReportPdfDocument', () => {
         {
           ...makeReport().candidates[0],
           scores: {
-            nameQuality: 8,
             strategicFit: 7,
-            trademarkSignal: 9,
-            domainSignal: 8,
-            differentiation: 7,
-            expansionPotential: 6,
+            distinctiveness: 8,
+            memorability: 8,
+            clarity: 7,
+            pronunciationSpelling: 9,
+            expansionFlexibility: 7,
           },
         },
       ],
     })
     render(<ReportPdfDocument report={report} today="26 April 2026" />)
-    expect(
-      screen.getByText(/1\s*=\s*poor.*5\s*=\s*neutral.*10\s*=\s*exceptional/i)
-    ).toBeInTheDocument()
+    // The v2 PDF renders score bars with value/max (e.g. "8/10") not a separate legend.
+    // Confirm at least one score row is rendered with a /10 label.
+    expect(screen.getAllByText(/\d+\s*\/\s*10/).length).toBeGreaterThan(0)
   })
 
   it('renders the executive summary section with top picks', () => {
