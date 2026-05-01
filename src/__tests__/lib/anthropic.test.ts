@@ -330,6 +330,41 @@ describe('parseReport', () => {
     const report = parseReport(input)
     expect(report.topPicks.map((p) => p.name)).toEqual(['Vettaro'])
   })
+
+  it('accepts valid source values on candidates', () => {
+    const withSource = {
+      ...VALID_REPORT,
+      candidates: [{ ...VALID_REPORT.candidates[0], source: 'user_provided' }],
+    }
+    const report = parseReport(withSource)
+    expect(report.candidates[0].source).toBe('user_provided')
+  })
+
+  it('accepts source: generated on candidates', () => {
+    const withSource = {
+      ...VALID_REPORT,
+      candidates: [{ ...VALID_REPORT.candidates[0], source: 'generated' }],
+    }
+    const report = parseReport(withSource)
+    expect(report.candidates[0].source).toBe('generated')
+  })
+
+  it('accepts candidates with no source field (backward compat)', () => {
+    const noSource = {
+      ...VALID_REPORT,
+      candidates: [{ ...VALID_REPORT.candidates[0] }],
+    }
+    const report = parseReport(noSource)
+    expect(report.candidates[0].source).toBeUndefined()
+  })
+
+  it('throws on invalid source value', () => {
+    const bad = {
+      ...VALID_REPORT,
+      candidates: [{ ...VALID_REPORT.candidates[0], source: 'alien' }],
+    }
+    expect(() => parseReport(bad)).toThrow(/source invalid/)
+  })
 })
 
 describe('parseProposals', () => {

@@ -1,7 +1,12 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { SUPPORTED_TLDS, DEFAULT_TLDS } from '@/lib/types'
+import {
+  SUPPORTED_TLDS,
+  DEFAULT_TLDS,
+  CANDIDATE_NAME_MAX_COUNT,
+  parseCandidateNames,
+} from '@/lib/types'
 
 const PERSONALITIES = [
   'Serious / technical',
@@ -42,6 +47,8 @@ export function IntakeForm() {
     tlds: DEFAULT_TLDS as string[],
     nameType: 'company' as 'company' | 'product',
   })
+  const [candidateNamesRaw, setCandidateNamesRaw] = useState('')
+  const [candidateNamesError, setCandidateNamesError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadingStep, setLoadingStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -81,7 +88,11 @@ export function IntakeForm() {
     if (typeof window !== 'undefined') window.localStorage.setItem(PIPELINE_MODE_KEY, next)
   }
 
-  const canSubmit = form.description.trim().length > 10 && form.personality && form.geography
+  const canSubmit =
+    form.description.trim().length > 10 &&
+    form.personality &&
+    form.geography &&
+    candidateNamesError === null
 
   useEffect(() => {
     if (!loading) return
@@ -94,6 +105,7 @@ export function IntakeForm() {
     setLoading(true)
     setError(null)
     try {
+      const { names: candidateNames } = parseCandidateNames(candidateNamesRaw)
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (DEV_MODE) {
         headers['x-dev-mock-pipeline'] = pipelineMode === 'mock' ? '1' : '0'
@@ -101,7 +113,10 @@ export function IntakeForm() {
       const res = await fetch('/api/generate', {
         method: 'POST',
         headers,
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          candidateNames: candidateNames.length > 0 ? candidateNames : undefined,
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? `Server error ${res.status}`)
@@ -444,11 +459,55 @@ export function IntakeForm() {
               </div>
             </div>
 
+            {/* 06 / Name ideas you're considering */}
+            <div className="space-y-3">
+              <label className="mono text-[10px] font-bold uppercase tracking-widest text-[#FF4F00]">
+                06 / Name ideas you&apos;re considering{' '}
+                <span className="text-[#787774] font-normal lowercase">(optional)</span>
+              </label>
+              <textarea
+                value={candidateNamesRaw}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setCandidateNamesRaw(val)
+                  if (val.trim() === '') {
+                    setCandidateNamesError(null)
+                  } else {
+                    const { error: err } = parseCandidateNames(val)
+                    setCandidateNamesError(err)
+                  }
+                }}
+                placeholder={`e.g. Deltaframe, ArchPilot, SystemForge`}
+                aria-label="Name ideas you're considering"
+                className="w-full bg-[#FBFBFA] border border-[#EAEAEA] p-4 font-sans text-sm focus:border-[#FF4F00] focus:ring-1 focus:ring-[#FF4F00] outline-none transition-all resize-none min-h-[80px]"
+                style={{
+                  borderColor: candidateNamesError ? '#ef4444' : undefined,
+                }}
+              />
+              {candidateNamesError ? (
+                <p className="mono text-[11px] text-red-500">{candidateNamesError}</p>
+              ) : (
+                (() => {
+                  const count = parseCandidateNames(candidateNamesRaw).names.length
+                  return count > 0 && count < 3 ? (
+                    <p className="mono text-[11px] text-[#787774]">
+                      You can continue, but 3–5 names gives a stronger comparison.
+                    </p>
+                  ) : (
+                    <p className="mono text-[11px] text-[#787774]">
+                      Add up to {CANDIDATE_NAME_MAX_COUNT} names — one per line or comma-separated.
+                      We&apos;ll evaluate yours first, then generate alternatives for comparison.
+                    </p>
+                  )
+                })()
+              )}
+            </div>
+
             {/* Submit Button & Error */}
             <div className="pt-4 border-t border-[#EAEAEA]">
               {error && <p className="mono text-xs text-red-500 mb-4">{error}</p>}
               <button onClick={handleSubmit} disabled={!canSubmit} className="btn-primary w-full">
-                Generate Report ($19)
+                Get Decision Report ($19)
               </button>
             </div>
           </div>

@@ -10,6 +10,8 @@ import {
   PERSONALITY_VALUES,
   GEOGRAPHY_VALUES,
   NAME_TYPE_VALUES,
+  CANDIDATE_NAME_MAX_COUNT,
+  validateCandidateNameEntry,
   type Personality,
   type Geography,
   type NameType,
@@ -119,6 +121,41 @@ export async function POST(req: Request) {
     )
   }
 
+  // candidateNames — optional array of founder-provided name ideas
+  let candidateNames: string[] | undefined
+  if (body.candidateNames !== undefined) {
+    if (!Array.isArray(body.candidateNames)) {
+      log.warn(
+        { event: 'validation_failed', reason: 'candidatenames_not_array' },
+        'request rejected'
+      )
+      return NextResponse.json({ error: 'candidateNames must be an array' }, { status: 400 })
+    }
+    const raw = (body.candidateNames as unknown[]).filter((n) => typeof n === 'string') as string[]
+    if (raw.length > CANDIDATE_NAME_MAX_COUNT) {
+      log.warn(
+        { event: 'validation_failed', reason: 'candidatenames_too_many' },
+        'request rejected'
+      )
+      return NextResponse.json(
+        { error: `Please enter at most ${CANDIDATE_NAME_MAX_COUNT} candidate names.` },
+        { status: 400 }
+      )
+    }
+    for (const name of raw) {
+      const err = validateCandidateNameEntry(name.trim())
+      if (err) {
+        log.warn(
+          { event: 'validation_failed', reason: 'candidatename_invalid', name },
+          'request rejected'
+        )
+        return NextResponse.json({ error: err }, { status: 400 })
+      }
+    }
+    const trimmed = raw.map((n) => n.trim()).filter(Boolean)
+    if (trimmed.length > 0) candidateNames = trimmed
+  }
+
   // Dev-only header — lets the IntakeForm toggle override DEV_MOCK_PIPELINE
   // per-request. Production hard-refuses this header inside generateReport
   // (VERCEL_ENV=production check), so it can never affect paying users.
@@ -146,6 +183,7 @@ export async function POST(req: Request) {
           constraints: body.constraints,
           tlds,
           nameType,
+          candidateNames,
         },
         requestId,
         jobId,

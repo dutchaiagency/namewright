@@ -45,6 +45,11 @@ export function CandidateRow({
       <div className="flex justify-between items-start gap-3">
         <div className="flex items-center gap-3 flex-wrap">
           <h3 className="serif text-4xl font-medium text-[#111111]">{c.name}</h3>
+          {c.source && (
+            <span className="inline-block rounded-sm bg-[#F5F5F5] px-1.5 py-0.5 mono text-[10px] uppercase tracking-wider text-[#787774]">
+              {c.source === 'user_provided' ? 'Your idea' : 'Generated alternative'}
+            </span>
+          )}
           {hasMarketplaceTld && !isConsidered && (
             <span
               className="inline-block rounded-sm bg-amber-100 px-1.5 py-0.5 mono text-[10px] uppercase tracking-wider text-amber-800"
@@ -61,17 +66,17 @@ export function CandidateRow({
             </span>
             {c.triadLabel === 'safe' && (
               <span className="bg-[#EAEAEA] text-[#111111] px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
-                The Safe Bet
+                Safest Choice
               </span>
             )}
             {c.triadLabel === 'bold' && (
               <span className="bg-[#FF4F00] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
-                The Bold Move
+                Boldest Choice
               </span>
             )}
             {c.triadLabel === 'best' && (
               <span className="bg-[#111111] text-white px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
-                Best All-Rounder
+                Best Balanced Choice
               </span>
             )}
           </div>

@@ -67,6 +67,7 @@ export const generateReportJob = inngest.createFunction(
             constraints: body.constraints,
             tlds: body.tlds,
             nameType: body.nameType,
+            candidateNames: body.candidateNames,
           },
           { requestId, mockPipeline }
         )

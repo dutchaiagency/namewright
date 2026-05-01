@@ -19,6 +19,7 @@ export const DEV_MOCK_REPORT: ReportData = {
   candidates: [
     {
       name: 'Stndly',
+      source: 'user_provided' as const,
       style: 'compound',
       rationale:
         "Compresses 'standup daily' into a tight, modern token that reads as a purposeful abbreviation rather than a generic descriptor. The vowel-stripped style is familiar from developer tooling, lending instant credibility with engineering audiences.",
@@ -37,6 +38,7 @@ export const DEV_MOCK_REPORT: ReportData = {
     },
     {
       name: 'Driftlog',
+      source: 'user_provided' as const,
       style: 'compound',
       rationale:
         'Evokes the metaphor of drift (asynchronous, continuous) paired with log (records, history). The pairing captures the product concept without being literal.',
@@ -54,6 +56,7 @@ export const DEV_MOCK_REPORT: ReportData = {
     },
     {
       name: 'Quorient',
+      source: 'generated' as const,
       style: 'invented',
       rationale:
         'A fully invented word combining quorum (consensus) and orient (direction). Distinctive, pronounceable, and trademark-registerable.',
@@ -72,6 +75,7 @@ export const DEV_MOCK_REPORT: ReportData = {
     },
     {
       name: 'Syncra',
+      source: 'generated' as const,
       style: 'invented',
       rationale:
         'An invented name evoking synchronicity without being literal. Compact, memorable, and ends on an open vowel for brandability.',
@@ -90,6 +94,7 @@ export const DEV_MOCK_REPORT: ReportData = {
     },
     {
       name: 'Cadence',
+      source: 'user_provided' as const,
       style: 'metaphorical',
       rationale:
         'Conveys rhythm and regular pacing — core to what standups provide. However, the word is broadly used in tech branding.',
@@ -108,6 +113,7 @@ export const DEV_MOCK_REPORT: ReportData = {
     },
     {
       name: 'Meridian',
+      source: 'generated' as const,
       style: 'metaphorical',
       rationale:
         'Implies a clear point of reference and direction — fitting for a product that orients teams. But heavily used across categories.',
@@ -126,6 +132,7 @@ export const DEV_MOCK_REPORT: ReportData = {
     },
     {
       name: 'Pellucid',
+      source: 'generated' as const,
       style: 'descriptive',
       rationale:
         'An elevated synonym for clear — fitting for a product that makes team communication transparent. The formal register matches the Premium personality.',
@@ -144,6 +151,7 @@ export const DEV_MOCK_REPORT: ReportData = {
     },
     {
       name: 'Domedrun',
+      source: 'generated' as const,
       style: 'compound',
       rationale:
         'Domain unavailable — naming inspiration only. Compound of dome (shelter, gathering) and drun (imagined action-word). Distinctive but no viable domains.',

@@ -23,6 +23,52 @@ export interface DomainAvailability {
   alternates: string[]
 }
 
+export const CANDIDATE_NAME_MIN_LENGTH = 2
+export const CANDIDATE_NAME_MAX_LENGTH = 40
+export const CANDIDATE_NAME_MAX_COUNT = 10
+
+// Returns null on success, or an error message string. Used on both client
+// and server so validation rules stay in sync without duplication.
+export function validateCandidateNameEntry(name: string): string | null {
+  if (name.length < CANDIDATE_NAME_MIN_LENGTH)
+    return `Candidate names must be at least ${CANDIDATE_NAME_MIN_LENGTH} characters.`
+  if (name.length > CANDIDATE_NAME_MAX_LENGTH)
+    return `Candidate names must be ${CANDIDATE_NAME_MAX_LENGTH} characters or fewer.`
+  if (name.includes('://') || name.includes('@'))
+    return 'Candidate names should be names, not URLs or emails.'
+  if (/\.\w{2,6}$/.test(name)) return 'Candidate names should be names, not URLs or domains.'
+  if (!/^[a-zA-Z0-9\s'\-]+$/.test(name))
+    return 'Some candidate names contain unsupported characters.'
+  return null
+}
+
+// Parses a raw textarea string (newline- or comma-separated) into a validated,
+// deduped list. Returns { names, error } — error is null on success.
+export function parseCandidateNames(input: string): { names: string[]; error: string | null } {
+  const raw = input
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const name of raw) {
+    const lower = name.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
+    names.push(name)
+  }
+  if (names.length > CANDIDATE_NAME_MAX_COUNT)
+    return {
+      names: [],
+      error: `Please enter at most ${CANDIDATE_NAME_MAX_COUNT} candidate names.`,
+    }
+  for (const name of names) {
+    const err = validateCandidateNameEntry(name)
+    if (err) return { names: [], error: err }
+  }
+  return { names, error: null }
+}
+
 export interface CandidateProposal {
   name: string
   style: 'descriptive' | 'invented' | 'metaphorical' | 'acronym' | 'compound'
@@ -56,6 +102,11 @@ export interface Candidate extends CandidateProposal {
    * reports — UI must compute the flag from `domains.tlds` when missing.
    */
   usability?: 'usable' | 'considered'
+  /**
+   * 'user_provided' if this candidate was submitted by the founder; 'generated' if
+   * it was produced by the pipeline. Optional for backward compat with pre-v2 reports.
+   */
+  source?: 'user_provided' | 'generated'
 }
 
 export interface TopPick {
@@ -87,6 +138,7 @@ export interface GenerateRequest {
   geography: string
   tlds: string[]
   nameType: 'company' | 'product'
+  candidateNames?: string[]
 }
 
 export interface GenerateResponse {
