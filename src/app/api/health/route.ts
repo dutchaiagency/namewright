@@ -37,31 +37,37 @@ const DB_PING_TIMEOUT_MS = 1500
 
 async function pingKv(): Promise<{ ok: true; latencyMs: number } | { ok: false; error: string }> {
   const start = Date.now()
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
       kv.set('healthcheck', '1', { ex: 60 }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('KV ping timeout')), KV_PING_TIMEOUT_MS)
-      ),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('KV ping timeout')), KV_PING_TIMEOUT_MS)
+      }),
     ])
     return { ok: true, latencyMs: Date.now() - start }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 
 async function pingDb(): Promise<{ ok: true; latencyMs: number } | { ok: false; error: string }> {
   const start = Date.now()
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
       prisma.$queryRaw`SELECT 1`,
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('DB ping timeout')), DB_PING_TIMEOUT_MS)
-      ),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DB ping timeout')), DB_PING_TIMEOUT_MS)
+      }),
     ])
     return { ok: true, latencyMs: Date.now() - start }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 
