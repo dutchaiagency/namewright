@@ -1,7 +1,7 @@
 # Namewright — Product Requirements Document
 
-**Status:** Strategic Repositioning (v2) — 2026-04-28
-**Last updated:** 2026-04-28
+**Status:** v2 Implemented — Pre-launch Calibration
+**Last updated:** 2026-05-01
 **Owner:** Michael (solo founder)
 **Source of truth for:** product scope, target user, success criteria, what we will and won't build
 
@@ -107,32 +107,30 @@ This ICP is attractive because they:
 
 ## 5. Functional scope
 
-### 5.1 Current state (Phase 1 & 2a — shipped)
+### 5.1 Current state (v2 implemented — shipped)
 
-| Surface             | Behaviour                                                                                                                                                                                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Intake form**     | Description (free-text), personality (5 chips), geography (5 chips), constraints (free-text), TLD selection, Company vs Product context toggle                                                                                                                          |
-| **Free preview**    | 3 candidates, no trademark notes, no domain status — designed for trust + FOMO before paywall                                                                                                                                                                           |
-| **Paid report**     | 8–12 candidates with: style, rationale, linguistic mechanism, 6-dimension scoring matrix, trademark risk + notes, granular domain confidence matrix (DNS/RDAP/Registrar), Decision Triad (Safe Bet / Bold Move / Best All-Rounder), Filtered candidates (Proof of Work) |
-| **PDF export**      | Server-side render via `@react-pdf/renderer` inside Inngest job, stored in R2; auth-gated download at `/api/report/[id]/pdf`                                                                                                                                            |
-| **Email-me-a-copy** | Optional at paywall via Resend                                                                                                                                                                                                                                          |
-| **Pricing**         | $19 one-shot, Stripe Checkout, JWT-cookie auth post-payment, permanent R2 storage (JSON + PDF), magic-link `/my-reports` history                                                                                                                                        |
+| Surface              | Behaviour                                                                                                                                                                                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Intake form**      | Description, personality, geography, constraints, TLDs, **Candidate name input** (max 10)                                                                                                                                                      |
+| **Request pipeline** | Evaluates founder-provided names first, then generates alternatives; identifies candidate `source: 'user_provided' \| 'generated'`                                                                                                             |
+| **Free preview**     | 3 candidates, basic decision roles, no trademark notes, no domain status — designed for trust + FOMO                                                                                                                                           |
+| **Paid report**      | 8–12 candidates with: style, rationale, mechanism, **Brand Potential** (6 dims) + **Commitment Readiness** (3 dims) scores, trademark risk, domain matrix, **Decision Matrix**, **Triad Recommendations** (Best/Safe/Bold), and **Avoid list** |
+| **Validation**       | `validateReportInvariants` enforces red-flag overrides: a name cannot be Best Balanced if trademark risk is high or domain strength is 1–2.                                                                                                    |
+| **PDF export**       | Server-side render via `@react-pdf/renderer` inside Inngest job, stored in R2; auth-gated download.                                                                                                                                            |
+| **Email-me-a-copy**  | Optional at paywall via Resend                                                                                                                                                                                                                 |
+| **Auth/History**     | $19 one-shot, Stripe Checkout, JWT-cookie auth, magic-link `/my-reports` history.                                                                                                                                                              |
+| **Health Check**     | `/api/health` validates Postgres, R2, KV, and required env vars.                                                                                                                                                                               |
 
-**Critical gap vs v2 positioning:** The intake form has no field for user-provided candidate names. The entire flow generates names from scratch. This is the single most important functional gap to close.
+### 5.2 Current focus (Phase D — Calibration & Launch Readiness)
 
-### 5.2 Pivot targets (Phase 3 — next work)
-
-| Change                            | Description                                                                                                                                                                                                                                                                                                                                                         | Priority        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **User-provided candidate names** | Add candidate name input to intake form (encourage ≥3, but optional); update generation prompt to evaluate founder-provided names first, then generate alternatives                                                                                                                                                                                                 | P0              |
-| **Candidate provenance**          | Add `source: 'user_provided' \| 'generated'` field to candidate schema; surface in report so founders can see their own names evaluated                                                                                                                                                                                                                             | P0              |
-| **Copy/positioning changes**      | Homepage hero, CTA copy, intake form framing, report header labels (rename "Safe Bet/Bold Move/Best All-Rounder" to "Safest/Boldest/Best Balanced")                                                                                                                                                                                                                 | P0 — no backend |
-| **Two-layer scoring model**       | Restructure 6 flat scores into Brand Potential Score (Strategic Fit 25%, Distinctiveness 20%, Memorability 20%, Clarity 15%, Pronunciation & Spelling 10%, Expansion Flexibility 10%) and Commitment Readiness Score (Domain Strength 30%, Preliminary Trademark Signal 30%, Competitor Similarity 15%, Category Confusion 10%, Practical Next-Step Confidence 15%) | P1              |
-| **Domain Strength 1–5 scale**     | Implement explicit 1–5 scale with cap rules (e.g. direct competitor owns .com → cap at 2; only obscure TLDs available → cap at 2) in `validateReportData`, not LLM-trusted                                                                                                                                                                                          | P1              |
-| **Trademark Signal 1–5 scale**    | Implement explicit 1–5 scale (5 = no obvious conflict, 1 = strong conflict signal) in report output                                                                                                                                                                                                                                                                 | P1              |
-| **Red flag overrides**            | Extend `validateReportData`: a name cannot be Best Balanced Choice if trademark risk is high, domain strength is poor, or strategic fit is weak — regardless of composite score                                                                                                                                                                                     | P1              |
-| **Decision matrix UI**            | New comparison table showing all candidates across both composite scores and key dimensions                                                                                                                                                                                                                                                                         | P2              |
-| **Report structure overhaul**     | Executive recommendation → Decision matrix → Candidate deep dives → Avoid list → Domain matrix → Risk notes → Next steps                                                                                                                                                                                                                                            | P2              |
+| Change                         | Description                                                                                                                             | Priority |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| **Report quality calibration** | Recalibrate synthesis prompt to ensure `triadLabel` and `scores` correctly reflect the underlying trademark and domain signals.         | P0       |
+| **Stripe smoke tests**         | Verify webhook reconciliation and post-payment report generation in production-like environment.                                        | P0       |
+| **Public sample report**       | Ensure the `/sample` report uses the v2 structure (Decision matrix, triad roles, avoid list) and is generated from the latest pipeline. | P0       |
+| **"Avoid" list refinement**    | Ensure names with high trademark risk or poor domain status are consistently moved to the `Avoid` category and excluded from top picks. | P1       |
+| **Error boundary hardening**   | Implement fallback UI for cases where R2/KV metadata retrieval fails during PDF generation.                                             | P1       |
+| **Post-launch analytics**      | Track `source` distribution (user vs generated) and decision-usefulness rate.                                                           | P2       |
 
 ### 5.3 Quality guardrails (unchanged, still apply)
 

@@ -1,7 +1,7 @@
 # Namewright — Day-1 Launch Plan
 
-**Status:** Draft — pending public sample report dependency (see §4)
-**Date:** 2026-04-25
+**Status:** Draft — pending calibration and sample report update (see §4)
+**Date:** 2026-05-01
 **Owner:** Michael (solo founder)
 **Closes:** PRD §10 Q3 ("First-traffic plan — launch gate")
 **Scope:** First 7 days post-launch. Not a marketing strategy. Not a content calendar. Just enough to put the product in front of ~100 strangers on Day 1, measure what happens, and decide what to do on Day 2.
@@ -122,7 +122,7 @@ These are real drafts, not outlines. Edit for voice before posting; do not edit 
 > What you get:
 >
 > - Your candidate names evaluated alongside generated alternatives
-> - Best Balanced / Safest / Boldest / Avoid roles assigned to each name
+> - Safest / Boldest / Best Balanced / Avoid roles assigned to each name
 > - Brand Potential Score (fit, distinctiveness, memorability, clarity, pronunciation, expansion)
 > - Commitment Readiness Score (domain strength, preliminary trademark signal, competitor similarity)
 > - Per-TLD domain status cross-checked across DNS + RDAP + WhoisJSON
@@ -181,7 +181,7 @@ These are real drafts, not outlines. Edit for voice before posting; do not edit 
 > Bring your candidate names. It compares, scores, and ranks them:
 > – Brand Potential Score (fit, distinctiveness, memorability, clarity)
 > – Commitment Readiness Score (domain strength, preliminary trademark signal)
-> – Best Balanced / Safest / Boldest / Avoid
+> – Safest / Boldest / Best Balanced / Avoid
 > – under 90 seconds
 
 > **[4/6]** [SCREENSHOT: sample report — decision matrix with Best Balanced / Safest / Boldest roles assigned, domain confidence matrix visible]

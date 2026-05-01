@@ -93,7 +93,9 @@ Stripe payment → `/api/auth` GET → consume KV nonce → verify Stripe `payme
 
 Namewright is a **naming decision report**, not a name generator and not a brand strategy consultant. The core value is helping founders compare their own name candidates against generated alternatives, screen obvious domain and trademark concerns, and identify which names are worth committing to. Generation is supporting infrastructure — the decision artifact is the product.
 
-Positioning statements, messaging pillars, target audience articulation, tone-of-voice, and visual identity are explicitly out of scope. Customers bring their own name ideas and implicit strategy (via description + personality + geography inputs + candidate names); we evaluate and decide, we don't derive strategy from scratch. Keep this distinction when writing prompts, copy, or new features — reaching into consulting scope or pure generation devalues the decision-report wedge.
+Positioning statements, messaging pillars, target audience articulation, tone-of-voice, and visual identity are explicitly out of scope. Customers bring their own name ideas and implicit strategy (via description + personality + geography inputs + candidate names); we evaluate and decide, we don't derive strategy from scratch.
+
+**Deterministic Guardrails:** Decisions (Safest/Boldest/Best Balanced) are constrained by deterministic red-flag overrides in `validateReportData`. A name cannot be "Best Balanced" if trademark risk is high, domain strength is low, or strategic fit is weak — regardless of its LLM-provided score. Keep this distinction when writing prompts or modifying the pipeline.
 
 Language guardrails: never use "verified", "cleared", "defensible", "legally safe", "ownable", or "trademark approved" in any user-facing surface or LLM prompt.
 
@@ -135,10 +137,11 @@ See `.env.example` for inline comments on each.
 LLM output is untrusted. Every response passes `validateReportData` which:
 
 - Validates field-level shape (style enum, risk enum, domain status enum, TLD normalization)
-- Enforces cross-cutting invariants (topPicks name references a real candidate, unusable candidates have their _rationale_ prefixed with `UNUSABLE_PREFIX` and are bottom-ranked + not in topPicks)
+- Enforces cross-cutting invariants (topPicks name references a real candidate, unusable candidates have their _rationale_ prefixed with `UNUSABLE_PREFIX` and are bottom-ranked)
+- **Deterministic Overrides:** Enforces red-flag rules (e.g., stripping "Best Balanced" status from high-risk trademarks or weak domain candidates) to ensure reliability.
 - Auto-fixes violations silently with matching `auto_fix_*` warn logs rather than 502ing the user
 - Detects hallucinated mark citations (`validateGroundedMarks`) and style-distribution drift (`validateStyleDistribution`) as telemetry-only warnings
-- Blocks Cyrillic/Greek/emoji homoglyphs in names (`HOMOGLYPH_RE`) — retries once with explicit ASCII instruction before failing
+- Blocks Cyrillic/Greek/emoji homoglyphs in names (`HOMOGLYPH_RE`) — retries once with ASCII instruction before failing
 - Retries once on Anthropic 429 rate-limit errors (`callWithRateLimitRetry`)
 
 Don't bypass or loosen these without updating the audit log. Each one closes a measured failure mode; see `docs/ROADMAP.md` for the rationale per guardrail.

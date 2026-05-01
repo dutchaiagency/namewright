@@ -1,7 +1,7 @@
 # Namewright — Solution Architecture
 
-**Status:** Pre-launch (Phase 1 shipped)
-**Last updated:** 2026-04-26
+**Status:** v2 Implemented — Pre-launch Calibration
+**Last updated:** 2026-05-01
 **Source of truth for:** system topology, request lifecycle, integration map, failure modes, deployment
 
 This doc is descriptive (the system as it exists today). For _what_ we're building and _why_, see `docs/PRD.md`. For sequencing of upcoming work, see `docs/ROADMAP.md`. For coding conventions, see `CLAUDE.md` and `AGENTS.md`. For Anthropic-pipeline mechanics, see `docs/superpowers/specs/2026-04-22-agent-pipeline-design.md`.
@@ -56,7 +56,7 @@ sequenceDiagram
   participant SSE as /api/status/[jobId]
 
   User->>Browser: submit IntakeForm
-  Browser->>Generate: POST { description, ... }
+  Browser->>Generate: POST { description, candidateNames, ... }
   Generate->>KV: setJobStatus(jobId, pending)
   Generate->>Broker: inngest.send('report.generate')
   Generate-->>Browser: 200 { jobId, reportId }
@@ -93,9 +93,9 @@ with `retries: 0`.
 
 | Step          | Surface                      | What happens                                                                                                                                                                                                                                                                                                                                               |
 | ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1             | Browser                      | User fills `IntakeForm.tsx` (description, personality, geography, constraints, TLDs, nameType) and submits                                                                                                                                                                                                                                                 |
+| 1             | Browser                      | User fills `IntakeForm.tsx` (description, personality, geography, constraints, TLDs, nameType, **candidateNames**) and submits                                                                                                                                                                                                                             |
 | 2             | `proxy.ts`                   | Per-IP rate limit on `/api/generate`                                                                                                                                                                                                                                                                                                                       |
-| 3             | `/api/generate`              | Validates input against allowlists from `types.ts` (`PERSONALITY_VALUES`, `GEOGRAPHY_VALUES`, `NAME_TYPE_VALUES`, `SUPPORTED_TLDS`); generates `jobId` + `reportId`                                                                                                                                                                                        |
+| 3             | `/api/generate`              | Validates input against allowlists from `types.ts`; parses and validates `candidateNames` (max 10); generates `jobId` + `reportId`                                                                                                                                                                                                                         |
 | 4             | `/api/generate`              | `setJobStatus(jobId, { status: 'pending' })` in KV; `inngest.send({ name: 'report.generate', data: { body, jobId, reportId, requestId, mockPipeline } })`; returns 200 with `{ jobId, reportId }`                                                                                                                                                          |
 | 5             | Browser                      | `IntakeForm.tsx` opens `EventSource('/api/status/${jobId}')` and waits                                                                                                                                                                                                                                                                                     |
 | 6             | Inngest broker               | Picks up `report.generate`, invokes `generateReportJob` (`src/inngest/functions.tsx`)                                                                                                                                                                                                                                                                      |
@@ -150,7 +150,7 @@ with `retries: 0`.
 | `/api/report/[id]/pdf`       | GET              | Auth-gated PDF download; serves stored R2 copy or renders-and-caches on demand      |
 | `/api/webhook`               | POST             | Stripe webhook — verify sig, dispatch optional email, upsert User + ReportRecord    |
 | `/api/cron/stripe-reconcile` | GET (Bearer)     | Daily — detect orphaned paid sessions                                               |
-| `/api/health`                | GET              | Liveness — KV ping + missing-required-env check                                     |
+| `/api/health`                | GET              | Liveness — KV + DB + R2 pings + missing-required-env check                          |
 
 ### 3.3 Library modules (`src/lib/`)
 
@@ -449,7 +449,7 @@ click and after the timeout.
 | Hosting         | Vercel (Fluid Compute) — Node.js runtime, no edge constraints                                                                                                                                    |
 | Background jobs | Inngest (hosted broker in prod, local dev UI on :8288)                                                                                                                                           |
 | Deploy          | `vercel --prod` (Git integration NOT wired; pushes do not auto-deploy)                                                                                                                           |
-| Health check    | `GET /api/health` → `{ status: "ok", kv: { ok: true }, env: { missingRequired: [] } }`                                                                                                           |
+| Health check    | `GET /api/health` → `{ status: "ok", kv: { ok: true }, db: { ok: true }, r2: { ok: true }, env: { missingRequired: [] } }`                                                                       |
 | Cron            | `/api/cron/stripe-reconcile` daily, Bearer-auth via `CRON_SECRET` (Hobby plan caps cron at daily cadence)                                                                                        |
 | DB migrations   | `npx prisma migrate deploy` for prod; `npx prisma migrate dev` for local; `npm run seed` for dev users                                                                                           |
 | Local stack     | `docker compose up`: postgres (5434), redis (6380), kv-emulator (8079), minio (9000) + console (9001); sidecar `minio-createbucket` provisions `namewright-test`                                 |

@@ -95,13 +95,13 @@ intake form (IntakeForm.tsx)
 
 Inngest function `generateReportJob` (steps run independently, retries=0):
   ├─► step 'set-initial-status'   → KV pending
-  ├─► step 'generate-report'      → inferNiceClass + generateCandidates
+  ├─► step 'generate-report'      → inferNiceClass + generateCandidates (including founder names)
   │                                 + checkAllTrademarks (Signa)
   │                                 + checkAllEuipoTrademarks (LD flag + EU/Global)
   │                                 + checkAllDomains (DNS + RDAP + WhoisJSON)
-  │                                 + synthesiseReport
+  │                                 + synthesiseReport (Decision Matrix logic)
   │                                 + validateReportData / validateGroundedMarks
-  │                                 + auto-fix ranking / prefix / topPicks
+  │                                 + auto-fix ranking / prefix / red-flag overrides
   ├─► step 'save-report'          → R2 PUT reports/{id}.json
   ├─► step 'save-report-pdf'      → @react-pdf/renderer → R2 PUT reports/{id}.pdf
   │                                 (non-fatal — JSON is source of truth)
@@ -280,7 +280,7 @@ Before writing code against any third-party library (Next.js 16, Anthropic SDK, 
 
 ## Deployment
 
-Vercel, via `vercel --prod` (Git integration not wired; pushes don't auto-deploy). Post-deploy, verify with `curl https://<url>/api/health` — expects `{ status: "ok", kv: { ok: true }, env: { missingRequired: [] } }`.
+Vercel, via `vercel --prod` (Git integration not wired; pushes don't auto-deploy). Post-deploy, verify with `curl https://<url>/api/health` — expects `{ status: "ok", kv: { ok: true }, db: { ok: true }, r2: { ok: true }, env: { missingRequired: [] } }`.
 
 ## Internal audits (snapshot)
 

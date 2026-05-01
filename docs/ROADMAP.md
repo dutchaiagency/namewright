@@ -1,19 +1,20 @@
 # Namewright Roadmap
 
-## Phase 3 — Naming Decision Pivot (next work)
+## Current Focus: Phase 3D — Calibration & Launch Readiness
 
-The v2 strategic repositioning shifts Namewright from "AI name generator" to "naming decision report." The primary functional gap is accepting user-provided candidate names — the rest follows from that.
+**Goal:** Refine synthesis logic, verify Stripe reconciliation, and ensure the public `/sample` report reflects the v2 product.
 
-- **User-provided candidate names (P0)** — Add candidate name input to intake form (encourage ≥3, but allow 0). Update generation prompt: evaluate founder-provided names first, then generate alternatives. Add `source: 'user_provided' | 'generated'` field to candidate schema. This is the most important change and should ship before scoring model restructure.
-- **Copy and positioning changes (P0, no backend)** — Homepage hero copy, intake form framing ("share your name ideas"), report header labels (rename "Safe Bet / Bold Move / Best All-Rounder" to "Safest / Boldest / Best Balanced Choice"). Update post drafts in `docs/LAUNCH_PLAN.md` before launch posts go out.
-- **Two-layer scoring model (P1)** — Restructure 6 flat scores into Brand Potential Score (6 weighted dimensions) and Commitment Readiness Score (5 weighted dimensions). See `docs/PRD.md` §8 for the full weights. Update synthesis prompt and `ReportData` type; update `FullReport.tsx` to show two composite scores with component breakdown.
-- **Domain Strength 1–5 scale with cap rules (P1)** — Implement in `validateReportData`, not LLM-trusted. Cap rules: direct competitor owns .com → cap at 2; only obscure TLDs available → cap at 2; premium-priced primary TLD → cap at 3.
-- **Trademark Signal 1–5 scale (P1)** — Implement explicit scale in report output alongside existing risk enum.
-- **Red flag overrides (P1)** — Extend `validateReportData`: a name cannot be Best Balanced Choice if trademark risk is high, domain strength is ≤2, or strategic fit is weak — regardless of composite score. Matches the existing pattern of `validateReportData` enforcing invariants deterministically.
-- **Decision matrix UI (P2)** — New comparison table component showing all candidates across both composite scores and key dimensions. Full report section reorganisation: Executive recommendation → Decision matrix → Candidate deep dives → Avoid list → Domain matrix → Risk notes → Next steps.
-- **Public sample report update (P2)** — Rebuild the sample to demonstrate decision-report positioning (comparison table, decision roles, avoid list, trade-off explanations) rather than the old "here are generated names" framing. Build new report structure first.
+### Phase 3D: Calibration & QA (Active)
 
-## Shipped — Phase 1 (MVP) & Phase 2a (Intelligence & Evidence)
+- [ ] **Synthesis Calibration**: Recalibrate prompt to ensure `Avoid` labels and scores strictly follow domain/trademark signals.
+- [ ] **Stripe Smoke Tests**: Verify full end-to-end flow with real Stripe webhooks in test mode.
+- [ ] **Sample Report Update**: Refresh `/sample` to use the v2 decision report structure.
+- [ ] **Error Handling**: Implement fallbacks for R2/KV latency during PDF generation.
+- [ ] **Public Launch Readiness**: Final copy audit across homepage and onboarding.
+
+## Shipped — Phase 1, Phase 2, & Phase 3 (Pivot)
+
+- **Naming Decision Pivot (v2)** ✓ (2026-05-01) — User-provided candidates, Brand Potential & Commitment Readiness scoring, Safest/Boldest/Best labels, Red-flag overrides, and Decision Matrix UI.
 
 - **Agent pipeline** — inferNiceClass + generateCandidates (parallel), checkAllTrademarks + checkAllEuipoTrademarks + checkAllDomains (parallel), synthesiseReport
 - **"Warm Premium" UI Redesign** ✓ (2026-04-25) — Newsreader/Geist typography, bone/charcoal palette, high-contrast matrix visuals.
