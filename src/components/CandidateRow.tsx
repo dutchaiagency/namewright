@@ -59,6 +59,11 @@ export function CandidateRow({
             </span>
           )}
         </div>
+        {c.triadLabel === 'avoid' && (
+          <span className="bg-red-100 text-red-700 px-2 py-0.5 text-[9px] mono font-bold uppercase tracking-tighter">
+            Avoid
+          </span>
+        )}
         {isTopPick && !isConsidered && (
           <div className="flex items-center gap-2 shrink-0">
             <span className="bg-[#FF4F00] text-white px-3 py-1 text-[10px] mono font-bold uppercase tracking-tighter">
@@ -146,23 +151,66 @@ export function CandidateRow({
 
       {/* New Scores Matrix Section */}
       {c.scores && (
-        <div className="space-y-3 pt-6 border-t border-[#EAEAEA]">
-          <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
-            Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional
-          </p>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
-            {Object.entries(c.scores).map(([key, value]) => (
-              <div key={key} className="space-y-1">
-                <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
-                  <span>{formatScoreKey(key)}</span>
-                  <span className="font-bold text-[#111111]">{value}/10</span>
+        <div className="space-y-4 pt-6 border-t border-[#EAEAEA]">
+          {(c.scores.brandPotential !== undefined ||
+            c.scores.commitmentReadiness !== undefined) && (
+            <div className="flex gap-6">
+              {c.scores.brandPotential !== undefined && (
+                <div className="space-y-0.5">
+                  <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+                    Brand Potential
+                  </p>
+                  <p className="text-2xl font-bold text-[#111111] mono">
+                    {c.scores.brandPotential}
+                    <span className="text-xs text-[#787774] font-normal">/100</span>
+                  </p>
                 </div>
-                <div className="h-1 bg-[#EAEAEA] w-full">
-                  <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
+              )}
+              {c.scores.commitmentReadiness !== undefined && (
+                <div className="space-y-0.5">
+                  <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+                    Commitment Readiness
+                  </p>
+                  <p className="text-2xl font-bold text-[#111111] mono">
+                    {c.scores.commitmentReadiness}
+                    <span className="text-xs text-[#787774] font-normal">/100</span>
+                  </p>
                 </div>
-              </div>
-            ))}
-          </div>
+              )}
+            </div>
+          )}
+          {(() => {
+            const AGGREGATE_KEYS = new Set([
+              'brandPotential',
+              'commitmentReadiness',
+              'domainStrength',
+              'trademarkSignal',
+            ])
+            const dimEntries = Object.entries(c.scores!).filter(
+              ([k, v]) => !AGGREGATE_KEYS.has(k) && typeof v === 'number'
+            ) as [string, number][]
+            if (dimEntries.length === 0) return null
+            return (
+              <>
+                <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+                  Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+                  {dimEntries.map(([key, value]) => (
+                    <div key={key} className="space-y-1">
+                      <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
+                        <span>{formatScoreKey(key)}</span>
+                        <span className="font-bold text-[#111111]">{value}/10</span>
+                      </div>
+                      <div className="h-1 bg-[#EAEAEA] w-full">
+                        <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )
+          })()}
         </div>
       )}
 

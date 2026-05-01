@@ -1,6 +1,13 @@
 import { randomUUID } from 'crypto'
 import Anthropic from '@anthropic-ai/sdk'
-import type { ReportData, GenerateRequest, CandidateProposal, DomainStatus } from './types'
+import type {
+  ReportData,
+  GenerateRequest,
+  CandidateProposal,
+  DomainStatus,
+  Candidate,
+  DomainAvailability,
+} from './types'
 import {
   checkAllTrademarks,
   TRADEMARK_UNAVAILABLE_NOTES,
@@ -13,6 +20,69 @@ import { checkAllDomains, checkDomain } from './dns'
 import { isFlagEnabled } from './flags'
 import { logAnthropicUsage, logProviderUsage } from './cost'
 import logger from './logger'
+
+// Exported for unit tests
+export function computeDomainStrength(domains: DomainAvailability): number {
+  const statuses = Object.values(domains.tlds)
+  const available = statuses.filter((s) => s === 'available').length
+  const forSale = statuses.filter((s) => s === 'for_sale').length
+  const takenLike = statuses.filter((s) => s === 'taken' || s === 'likely taken').length
+  if (takenLike === statuses.length) return 1
+  const comStatus = domains.tlds['com']
+  if (comStatus === 'available' && available >= 2) return 5
+  if (comStatus === 'available') return 4
+  if (comStatus === 'for_sale' && available >= 1) return 4
+  if ((comStatus === 'taken' || comStatus === 'likely taken') && (available >= 1 || forSale >= 1))
+    return 3
+  if (comStatus === 'for_sale') return 3
+  if (available >= 1 || forSale >= 1) return 3
+  return 2
+}
+
+// Exported for unit tests
+export function computeTrademarkSignal(risk: string): number {
+  if (risk === 'low') return 5
+  if (risk === 'high') return 1
+  return 3 // 'moderate' or 'uncertain'
+}
+
+// Exported for unit tests
+export function computeBrandPotential(
+  scores: NonNullable<Candidate['scores']>
+): number | undefined {
+  const {
+    strategicFit: sf,
+    distinctiveness: di,
+    memorability: me,
+    clarity: cl,
+    pronunciationSpelling: ps,
+    expansionFlexibility: ef,
+  } = scores
+  if (sf == null || di == null || me == null || cl == null || ps == null || ef == null)
+    return undefined
+  return Math.round(sf * 2.5 + di * 2.0 + me * 2.0 + cl * 1.5 + ps * 1.0 + ef * 1.0)
+}
+
+// Exported for unit tests
+export function computeCommitmentReadiness(
+  scores: NonNullable<Candidate['scores']>
+): number | undefined {
+  const {
+    domainStrength: ds,
+    trademarkSignal: ts,
+    competitorSimilarity: cs,
+    categoryConfusion: cc,
+    nextStepConfidence: nsc,
+  } = scores
+  if (ds == null || ts == null) return undefined
+  return Math.round(
+    (ds / 5) * 30 +
+      (ts / 5) * 30 +
+      ((cs ?? 5) / 10) * 15 +
+      ((cc ?? 5) / 10) * 10 +
+      ((nsc ?? 5) / 10) * 15
+  )
+}
 
 const SONNET_MODEL = 'claude-sonnet-4-6'
 
@@ -782,6 +852,7 @@ function validateReportInvariants(d: {
   candidates: Array<{
     name: string
     rationale: string
+    triadLabel?: string | null
     domains: { tlds: Record<string, string> }
   }>
   topPicks: Array<{ name: string; reasoning: string; nextSteps: string }>
@@ -827,17 +898,20 @@ function validateReportInvariants(d: {
     d.candidates.push(...reordered)
   }
 
-  // (4) topPicks fix: drop any unusable entries. If this leaves <3 picks
-  // we accept the shorter list rather than manufacture a replacement — the
-  // LLM's "reasoning" and "nextSteps" are specific to each name, can't
-  // synthesize a new one.
+  // (4) topPicks fix: drop unusable entries AND any candidate the server has
+  // flagged 'avoid' (high trademark risk or red-flag override). Accepting a
+  // shorter list is correct — the LLM's reasoning/nextSteps are name-specific.
   const unusableNames = new Set(unusable.map((c) => c.name))
-  const filteredTopPicks = d.topPicks.filter((p) => !unusableNames.has(p.name))
+  const avoidNames = new Set(
+    d.candidates.filter((c) => c.triadLabel === 'avoid').map((c) => c.name)
+  )
+  const disqualifiedNames = new Set([...unusableNames, ...avoidNames])
+  const filteredTopPicks = d.topPicks.filter((p) => !disqualifiedNames.has(p.name))
   if (filteredTopPicks.length !== d.topPicks.length) {
-    const removed = d.topPicks.filter((p) => unusableNames.has(p.name)).map((p) => p.name)
+    const removed = d.topPicks.filter((p) => disqualifiedNames.has(p.name)).map((p) => p.name)
     logger.warn(
       { event: 'auto_fix_toppicks', removed },
-      'auto-fixed topPicks — removed unusable candidates'
+      'auto-fixed topPicks — removed unusable or avoid-flagged candidates'
     )
     d.topPicks.length = 0
     d.topPicks.push(...filteredTopPicks)
@@ -910,22 +984,30 @@ export function validateReportData(
     if (!Array.isArray(domains.alternates))
       throw new Error(`candidates[${i}].domains.alternates missing`)
 
-    // NEW Phase 2: Validate scores
+    // Validate scores — accept old v1 shape (nameQuality etc.) and new v2 shape.
+    // All fields are optional; just verify numeric type for known v2 fields.
     if (candidate.scores !== undefined) {
       if (!candidate.scores || typeof candidate.scores !== 'object')
         throw new Error(`candidates[${i}].scores is not an object`)
       const scores = candidate.scores as Record<string, unknown>
-      const requiredScores = [
-        'nameQuality',
+      const numericFields = [
         'strategicFit',
+        'distinctiveness',
+        'memorability',
+        'clarity',
+        'pronunciationSpelling',
+        'expansionFlexibility',
+        'competitorSimilarity',
+        'categoryConfusion',
+        'nextStepConfidence',
+        'brandPotential',
+        'commitmentReadiness',
+        'domainStrength',
         'trademarkSignal',
-        'domainSignal',
-        'differentiation',
-        'expansionPotential',
       ]
-      for (const s of requiredScores) {
-        if (typeof scores[s] !== 'number')
-          throw new Error(`candidates[${i}].scores.${s} missing or invalid`)
+      for (const f of numericFields) {
+        if (scores[f] !== undefined && typeof scores[f] !== 'number')
+          throw new Error(`candidates[${i}].scores.${f} must be a number`)
       }
     }
 
@@ -936,7 +1018,7 @@ export function validateReportData(
 
     // NEW Phase 2: Validate triadLabel
     if (candidate.triadLabel !== undefined && candidate.triadLabel !== null) {
-      if (!['safe', 'bold', 'best'].includes(candidate.triadLabel as string)) {
+      if (!['safe', 'bold', 'best', 'avoid'].includes(candidate.triadLabel as string)) {
         throw new Error(`candidates[${i}].triadLabel invalid: ${candidate.triadLabel}`)
       }
     }
@@ -1270,9 +1352,10 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 - For each TLD marked as "taken" or "likely taken", suggest 2-3 creative alternate domain strings (e.g. getbrandname.com, trybrandname.io). Leave "alternates" as an empty array if no TLD is taken or likely taken.
 - Select up to 3 topPicks ONLY from candidates whose 'usability' is 'usable'. If fewer than 3 candidates are usable, return only those that are — do NOT pad with 'considered' candidates. Pick on combined trademark safety and domain availability. Explain in 'reasoning' what makes each pick safer than its alternatives.
 - Set 'usability' on every candidate based ONLY on the verified TLD statuses you receive in the input: 'usable' if any TLD is 'available' or 'for_sale'; 'considered' otherwise. Do not override this rule — the server will overwrite anything that disagrees.
-- 6-DIMENSION SCORING: Evaluate every candidate from 1 to 10 across: Name Quality, Strategic Fit, Trademark Signal, Domain Signal, Differentiation, and Expansion Potential.
+- BRAND POTENTIAL SCORING: For every candidate, produce six 1–10 scores (higher = better): strategicFit (fit with product/category/audience/personality), distinctiveness (stands apart from generic names), memorability (recall after first exposure), clarity (right signal without being too literal), pronunciationSpelling (easy to say/type/share), expansionFlexibility (can grow beyond initial product). Server will aggregate these into a 0–100 Brand Potential score.
+- COMMITMENT READINESS SCORING: For every candidate, produce three 1–10 judgment scores (higher = better): competitorSimilarity (1 = highly similar to known category players, 10 = highly differentiated), categoryConfusion (1 = very confusing category signal, 10 = very clear), nextStepConfidence (1 = next action blocked or unclear, 10 = clear actionable path). Server computes Domain Strength and Trademark Signal from verified data — do NOT produce those fields.
 - PHONETIC MECHANISM: For every rationale, include a sentence (labeled as "Mechanism:") explaining the linguistic or phonetic reason the name works for this brand.
-- DECISION TRIAD: From your top 3 picks, identify exactly one as "The Safe Bet" (lowest risk), one as "The Bold Move" (highest impact), and one as "The Best All-Rounder". Assign "safe", "bold", or "best" to triadLabel.
+- DECISION TRIAD: Assign one of "safe" (lowest risk path), "bold" (highest brand impact, more trade-offs), "best" (strongest balance), "avoid" (no credible path — domain weak, trademark concerning, or too generic), or null to each candidate's triadLabel. Exactly one of your top 3 picks should be "safe", one "bold", one "best". Use "avoid" for candidates with clear disqualifying signals.
 - A candidate is **unusable** if EVERY TLD status is "taken" or "likely taken" (zero available/uncertain TLDs). Unusable candidates:
   - MUST be ranked at the bottom of the candidates array.
   - MUST have their rationale prefixed with exactly: "Domain unavailable — naming inspiration only. " followed by the normal 2-3 sentence rationale.
@@ -1440,20 +1523,23 @@ Produce the final brand name report as JSON.`
                         scores: {
                           type: 'object',
                           properties: {
-                            nameQuality: { type: 'number', minimum: 1, maximum: 10 },
                             strategicFit: { type: 'number', minimum: 1, maximum: 10 },
-                            trademarkSignal: { type: 'number', minimum: 1, maximum: 10 },
-                            domainSignal: { type: 'number', minimum: 1, maximum: 10 },
-                            differentiation: { type: 'number', minimum: 1, maximum: 10 },
-                            expansionPotential: { type: 'number', minimum: 1, maximum: 10 },
+                            distinctiveness: { type: 'number', minimum: 1, maximum: 10 },
+                            memorability: { type: 'number', minimum: 1, maximum: 10 },
+                            clarity: { type: 'number', minimum: 1, maximum: 10 },
+                            pronunciationSpelling: { type: 'number', minimum: 1, maximum: 10 },
+                            expansionFlexibility: { type: 'number', minimum: 1, maximum: 10 },
+                            competitorSimilarity: { type: 'number', minimum: 1, maximum: 10 },
+                            categoryConfusion: { type: 'number', minimum: 1, maximum: 10 },
+                            nextStepConfidence: { type: 'number', minimum: 1, maximum: 10 },
                           },
                           required: [
-                            'nameQuality',
                             'strategicFit',
-                            'trademarkSignal',
-                            'domainSignal',
-                            'differentiation',
-                            'expansionPotential',
+                            'distinctiveness',
+                            'memorability',
+                            'clarity',
+                            'pronunciationSpelling',
+                            'expansionFlexibility',
                           ],
                         },
                         mechanism: {
@@ -1462,7 +1548,7 @@ Produce the final brand name report as JSON.`
                         },
                         triadLabel: {
                           type: 'string',
-                          enum: ['safe', 'bold', 'best'],
+                          enum: ['safe', 'bold', 'best', 'avoid'],
                           nullable: true,
                         },
                         usability: {
@@ -1710,6 +1796,39 @@ Produce the final brand name report as JSON.`
               'Omitted during synthesis — may have been consolidated with a similar candidate or filtered during evaluation.',
           })
         }
+      }
+    }
+
+    // Server-side score computation: derive domainStrength and trademarkSignal
+    // deterministically from verified data, then aggregate the two top-level
+    // scores. Runs after trust-but-verify so domain statuses are final.
+    for (const c of report.candidates) {
+      const scores: NonNullable<Candidate['scores']> = c.scores ?? {}
+      scores.domainStrength = computeDomainStrength(c.domains)
+      scores.trademarkSignal = computeTrademarkSignal(c.trademarkRisk)
+      const bp = computeBrandPotential(scores)
+      if (bp !== undefined) scores.brandPotential = bp
+      const cr = computeCommitmentReadiness(scores)
+      if (cr !== undefined) scores.commitmentReadiness = cr
+      c.scores = scores
+    }
+
+    // Red-flag overrides: enforce triadLabel constraints based on server-computed
+    // signals. Runs after score computation so domainStrength/trademarkSignal are set.
+    for (const c of report.candidates) {
+      // Force 'avoid' for high trademark risk or no viable domain path
+      if (c.trademarkRisk === 'high' || c.usability === 'considered') {
+        c.triadLabel = 'avoid'
+      }
+      // Prevent 'best' when domain or trademark signal is critically weak
+      const ds = c.scores?.domainStrength ?? 5
+      const ts = c.scores?.trademarkSignal ?? 5
+      if (c.triadLabel === 'best' && (ds <= 2 || ts <= 2)) {
+        logger.warn(
+          { name: c.name, ds, ts, event: 'redflag_best_override' },
+          'auto-fixing triadLabel from best: red flag (domainStrength or trademarkSignal <= 2)'
+        )
+        c.triadLabel = null
       }
     }
 

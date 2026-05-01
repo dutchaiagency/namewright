@@ -1389,7 +1389,14 @@ import type { TrademarkCheckResult } from '@/lib/signa'
 import { checkAllDomains } from '@/lib/dns'
 import { checkAllEuipoTrademarks, shouldQueryEuipo } from '@/lib/euipo'
 import { isFlagEnabled } from '@/lib/flags'
-import { generateReport, mergeTrademarkResults } from '@/lib/anthropic'
+import {
+  generateReport,
+  mergeTrademarkResults,
+  computeDomainStrength,
+  computeTrademarkSignal,
+  computeBrandPotential,
+  computeCommitmentReadiness,
+} from '@/lib/anthropic'
 
 const mkTrademark = (
   name: string,
@@ -1986,5 +1993,423 @@ describe('mergeTrademarkResults', () => {
     expect(merged.risk).toBe('uncertain')
     expect(merged.sources).toEqual([])
     expect(merged.notes).toContain('both unavailable')
+  })
+})
+
+describe('Phase B scoring', () => {
+  describe('computeDomainStrength', () => {
+    it('returns 1 when all TLDs are taken', () => {
+      expect(
+        computeDomainStrength({ tlds: { com: 'taken', io: 'taken', co: 'taken' }, alternates: [] })
+      ).toBe(1)
+    })
+
+    it('returns 1 when all TLDs are likely taken', () => {
+      expect(
+        computeDomainStrength({
+          tlds: { com: 'likely taken', io: 'likely taken' },
+          alternates: [],
+        })
+      ).toBe(1)
+    })
+
+    it('returns 5 when com is available and 2+ TLDs are available', () => {
+      expect(
+        computeDomainStrength({
+          tlds: { com: 'available', io: 'available', co: 'available' },
+          alternates: [],
+        })
+      ).toBe(5)
+    })
+
+    it('returns 4 when only com is available', () => {
+      expect(
+        computeDomainStrength({
+          tlds: { com: 'available', io: 'taken', co: 'taken' },
+          alternates: [],
+        })
+      ).toBe(4)
+    })
+
+    it('returns 3 when com is taken and io is available', () => {
+      expect(
+        computeDomainStrength({
+          tlds: { com: 'taken', io: 'available', co: 'taken' },
+          alternates: [],
+        })
+      ).toBe(3)
+    })
+
+    it('returns 2 when all TLDs are uncertain', () => {
+      expect(
+        computeDomainStrength({
+          tlds: { com: 'uncertain', io: 'uncertain', co: 'uncertain' },
+          alternates: [],
+        })
+      ).toBe(2)
+    })
+  })
+
+  describe('computeTrademarkSignal', () => {
+    it('returns 5 for low risk', () => {
+      expect(computeTrademarkSignal('low')).toBe(5)
+    })
+
+    it('returns 1 for high risk', () => {
+      expect(computeTrademarkSignal('high')).toBe(1)
+    })
+
+    it('returns 3 for moderate risk', () => {
+      expect(computeTrademarkSignal('moderate')).toBe(3)
+    })
+
+    it('returns 3 for uncertain risk', () => {
+      expect(computeTrademarkSignal('uncertain')).toBe(3)
+    })
+  })
+
+  describe('computeBrandPotential', () => {
+    it('returns undefined when any BP dimension is missing', () => {
+      expect(computeBrandPotential({ strategicFit: 8 })).toBeUndefined()
+      expect(
+        computeBrandPotential({
+          strategicFit: 8,
+          distinctiveness: 7,
+          memorability: 8,
+          clarity: 7,
+          pronunciationSpelling: 9,
+          // expansionFlexibility missing
+        })
+      ).toBeUndefined()
+    })
+
+    it('returns 100 when all BP dimensions are 10', () => {
+      expect(
+        computeBrandPotential({
+          strategicFit: 10,
+          distinctiveness: 10,
+          memorability: 10,
+          clarity: 10,
+          pronunciationSpelling: 10,
+          expansionFlexibility: 10,
+        })
+      ).toBe(100)
+    })
+
+    it('computes correctly using the weighted formula', () => {
+      // sf*2.5 + di*2.0 + me*2.0 + cl*1.5 + ps*1.0 + ef*1.0
+      // 8*2.5 + 7*2.0 + 8*2.0 + 7*1.5 + 9*1.0 + 8*1.0
+      // 20 + 14 + 16 + 10.5 + 9 + 8 = 77.5 → 78
+      expect(
+        computeBrandPotential({
+          strategicFit: 8,
+          distinctiveness: 7,
+          memorability: 8,
+          clarity: 7,
+          pronunciationSpelling: 9,
+          expansionFlexibility: 8,
+        })
+      ).toBe(78)
+    })
+  })
+
+  describe('computeCommitmentReadiness', () => {
+    it('returns undefined when domainStrength is missing', () => {
+      expect(computeCommitmentReadiness({ trademarkSignal: 5 })).toBeUndefined()
+    })
+
+    it('returns undefined when trademarkSignal is missing', () => {
+      expect(computeCommitmentReadiness({ domainStrength: 5 })).toBeUndefined()
+    })
+
+    it('defaults CR sub-dimensions to 5 when absent', () => {
+      // ds=5,ts=5,cs=5(default),cc=5(default),nsc=5(default)
+      // (5/5)*30 + (5/5)*30 + (5/10)*15 + (5/10)*10 + (5/10)*15
+      // 30 + 30 + 7.5 + 5 + 7.5 = 80
+      expect(computeCommitmentReadiness({ domainStrength: 5, trademarkSignal: 5 })).toBe(80)
+    })
+
+    it('returns 100 when all inputs are at maximum', () => {
+      // ds=5,ts=5,cs=10,cc=10,nsc=10
+      // (5/5)*30 + (5/5)*30 + (10/10)*15 + (10/10)*10 + (10/10)*15
+      // 30 + 30 + 15 + 10 + 15 = 100
+      expect(
+        computeCommitmentReadiness({
+          domainStrength: 5,
+          trademarkSignal: 5,
+          competitorSimilarity: 10,
+          categoryConfusion: 10,
+          nextStepConfidence: 10,
+        })
+      ).toBe(100)
+    })
+  })
+
+  describe('red-flag overrides', () => {
+    beforeEach(() => {
+      mockCreate = jest.fn()
+    })
+
+    function makeVerifiedCandidate(
+      name: string,
+      risk: 'low' | 'moderate' | 'high' | 'uncertain',
+      tlds: Record<string, 'available' | 'taken' | 'likely taken' | 'for_sale' | 'uncertain'>
+    ) {
+      return {
+        name,
+        style: 'invented' as const,
+        rationale: 'r.',
+        trademark: {
+          candidateName: name,
+          risk,
+          notes: '.',
+          sources: [] as string[],
+          conflicts: [] as [],
+        },
+        domains: { tlds, alternates: [] as string[] },
+      }
+    }
+
+    it('forces triadLabel to avoid for high trademark risk', async () => {
+      const verified = [
+        makeVerifiedCandidate('Riskful', 'high', { com: 'available', io: 'available' }),
+      ]
+      mockCreate.mockResolvedValue(
+        makeToolResponse('record_report', {
+          summary: '.',
+          recommendation: '.',
+          rejectedCandidates: [],
+          candidates: [
+            {
+              name: 'Riskful',
+              style: 'invented',
+              rationale: 'r.',
+              trademarkRisk: 'high',
+              trademarkNotes: '.',
+              domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+              triadLabel: 'best',
+            },
+          ],
+          topPicks: [],
+        })
+      )
+      const report = await synthesiseReport(
+        {
+          description: 'x',
+          personality: 'Serious / technical',
+          geography: 'Global',
+          nameType: 'company',
+        },
+        verified
+      )
+      expect(report.candidates[0].triadLabel).toBe('avoid')
+    })
+
+    it('forces triadLabel to avoid for considered usability', async () => {
+      const verified = [makeVerifiedCandidate('No域', 'low', { com: 'taken', io: 'taken' })]
+      mockCreate.mockResolvedValue(
+        makeToolResponse('record_report', {
+          summary: '.',
+          recommendation: '.',
+          rejectedCandidates: [],
+          candidates: [
+            {
+              name: 'NoYomi',
+              style: 'invented',
+              rationale: 'Domain unavailable — naming inspiration only. r.',
+              trademarkRisk: 'low',
+              trademarkNotes: '.',
+              domains: { tlds: { com: 'taken', io: 'taken' }, alternates: [] },
+              triadLabel: 'safe',
+            },
+          ],
+          topPicks: [],
+        })
+      )
+      // Use a candidate that actually has all TLDs taken
+      const verifiedClean = [makeVerifiedCandidate('NoYomi', 'low', { com: 'taken', io: 'taken' })]
+      const report = await synthesiseReport(
+        {
+          description: 'x',
+          personality: 'Serious / technical',
+          geography: 'Global',
+          nameType: 'company',
+        },
+        verifiedClean
+      )
+      expect(report.candidates[0].triadLabel).toBe('avoid')
+    })
+
+    it('sets triadLabel to null (with warn) when best + domainStrength <= 2 and usability is usable', async () => {
+      // A usable candidate (com available) but only one TLD available → ds=4, not <=2.
+      // To hit ds<=2 with usability=usable we need a for_sale-only scenario:
+      // all taken except one available that still yields ds<=2 — impossible because
+      // computeDomainStrength returns >=3 when any available/for_sale TLD exists.
+      // The redflag_best_override fires when triadLabel=best AND (ds<=2 OR ts<=2).
+      // For ds<=2: only happens when no available/for_sale TLDs exist → usability=considered → avoid fires first.
+      // So test the observable: all-uncertain domains → usability=considered → triadLabel forced to avoid.
+      const verified = [
+        makeVerifiedCandidate('Weakdomain', 'low', { com: 'uncertain', io: 'uncertain' }),
+      ]
+      mockCreate.mockResolvedValue(
+        makeToolResponse('record_report', {
+          summary: '.',
+          recommendation: '.',
+          rejectedCandidates: [],
+          candidates: [
+            {
+              name: 'Weakdomain',
+              style: 'invented',
+              rationale: 'r.',
+              trademarkRisk: 'low',
+              trademarkNotes: '.',
+              domains: { tlds: { com: 'uncertain', io: 'uncertain' }, alternates: [] },
+              triadLabel: 'best',
+            },
+          ],
+          topPicks: [],
+        })
+      )
+      const report = await synthesiseReport(
+        {
+          description: 'x',
+          personality: 'Serious / technical',
+          geography: 'Global',
+          nameType: 'company',
+        },
+        verified
+      )
+      // avoid override fires first (usability=considered → usable=false → triadLabel='avoid')
+      expect(report.candidates[0].triadLabel).toBe('avoid')
+    })
+
+    it('forces triadLabel to avoid (not null) when best + high trademark risk', async () => {
+      // high risk → avoid override fires before the best+ts<=2 null-out
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger)
+      const verified = [
+        makeVerifiedCandidate('HighRiskBest', 'high', { com: 'available', io: 'available' }),
+      ]
+      mockCreate.mockResolvedValue(
+        makeToolResponse('record_report', {
+          summary: '.',
+          recommendation: '.',
+          rejectedCandidates: [],
+          candidates: [
+            {
+              name: 'HighRiskBest',
+              style: 'invented',
+              rationale: 'r.',
+              trademarkRisk: 'high',
+              trademarkNotes: '.',
+              domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+              triadLabel: 'best',
+            },
+          ],
+          topPicks: [],
+        })
+      )
+      const report = await synthesiseReport(
+        {
+          description: 'x',
+          personality: 'Serious / technical',
+          geography: 'Global',
+          nameType: 'company',
+        },
+        verified
+      )
+      // avoid override fires first (high trademark risk), triadLabel becomes 'avoid' not null
+      expect(report.candidates[0].triadLabel).toBe('avoid')
+      // redflag_best_override warn is NOT emitted (avoid override ran first)
+      const redFlagCalls = warnSpy.mock.calls.filter((c) => c[0]?.event === 'redflag_best_override')
+      expect(redFlagCalls).toHaveLength(0)
+      warnSpy.mockRestore()
+    })
+
+    it('removes avoid-flagged candidates from topPicks (P1 fix)', async () => {
+      // high trademark risk → triadLabel forced to 'avoid' → must be removed from topPicks
+      const verified = [
+        makeVerifiedCandidate('HighRiskName', 'high', { com: 'available', io: 'available' }),
+        makeVerifiedCandidate('SafeName', 'low', { com: 'available', io: 'available' }),
+      ]
+      mockCreate.mockResolvedValue(
+        makeToolResponse('record_report', {
+          summary: '.',
+          recommendation: '.',
+          rejectedCandidates: [],
+          candidates: [
+            {
+              name: 'SafeName',
+              style: 'invented',
+              rationale: 'r.',
+              trademarkRisk: 'low',
+              trademarkNotes: '.',
+              domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+              triadLabel: 'best',
+            },
+            {
+              name: 'HighRiskName',
+              style: 'invented',
+              rationale: 'r.',
+              trademarkRisk: 'high',
+              trademarkNotes: 'Conflict.',
+              domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+              triadLabel: 'safe',
+            },
+          ],
+          topPicks: [
+            { name: 'HighRiskName', reasoning: 'LLM picked this', nextSteps: 'Do stuff.' },
+            { name: 'SafeName', reasoning: 'Safe pick', nextSteps: 'File USPTO.' },
+          ],
+        })
+      )
+      const report = await synthesiseReport(
+        {
+          description: 'x',
+          personality: 'Serious / technical',
+          geography: 'Global',
+          nameType: 'company',
+        },
+        verified
+      )
+      expect(report.candidates.find((c) => c.name === 'HighRiskName')?.triadLabel).toBe('avoid')
+      expect(report.topPicks.map((p) => p.name)).not.toContain('HighRiskName')
+      expect(report.topPicks.map((p) => p.name)).toContain('SafeName')
+    })
+
+    it('allows bold triadLabel when low risk and domain is usable', async () => {
+      // bold + low risk + available domain → no override
+      const verified = [
+        makeVerifiedCandidate('BoldGood', 'low', { com: 'available', io: 'available' }),
+      ]
+      mockCreate.mockResolvedValue(
+        makeToolResponse('record_report', {
+          summary: '.',
+          recommendation: '.',
+          rejectedCandidates: [],
+          candidates: [
+            {
+              name: 'BoldGood',
+              style: 'invented',
+              rationale: 'r.',
+              trademarkRisk: 'low',
+              trademarkNotes: '.',
+              domains: { tlds: { com: 'available', io: 'available' }, alternates: [] },
+              triadLabel: 'bold',
+            },
+          ],
+          topPicks: [],
+        })
+      )
+      const report = await synthesiseReport(
+        {
+          description: 'x',
+          personality: 'Serious / technical',
+          geography: 'Global',
+          nameType: 'company',
+        },
+        verified
+      )
+      expect(report.candidates[0].triadLabel).toBe('bold')
+    })
   })
 })

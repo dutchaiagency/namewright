@@ -86,15 +86,28 @@ export interface Candidate extends CandidateProposal {
   domains: DomainAvailability
   // NEW Phase 2 Fields
   scores?: {
-    nameQuality: number // 1-10
-    strategicFit: number // 1-10
-    trademarkSignal: number // 1-10
-    domainSignal: number // 1-10
-    differentiation: number // 1-10
-    expansionPotential: number // 1-10
+    // LLM-produced Brand Potential dimensions (1-10, higher = better)
+    strategicFit?: number
+    distinctiveness?: number
+    memorability?: number
+    clarity?: number
+    pronunciationSpelling?: number
+    expansionFlexibility?: number
+    // LLM-produced Commitment Readiness sub-dimensions (1-10, higher = better)
+    // competitorSimilarity: 1=very similar to competitors, 10=very different
+    competitorSimilarity?: number
+    // categoryConfusion: 1=very confusing category signal, 10=very clear
+    categoryConfusion?: number
+    // nextStepConfidence: 1=unclear next action, 10=very clear
+    nextStepConfidence?: number
+    // Server-computed aggregate scores (never LLM-produced)
+    brandPotential?: number // 0-100
+    commitmentReadiness?: number // 0-100
+    domainStrength?: number // 1-5
+    trademarkSignal?: number // 1-5
   }
   mechanism?: string // e.g., "The hard 'T' and 'K' sounds imply precision..."
-  triadLabel?: 'safe' | 'bold' | 'best' | null
+  triadLabel?: 'safe' | 'bold' | 'best' | 'avoid' | null
   /**
    * 'usable' if at least one TLD is 'available' or 'for_sale'; 'considered' otherwise.
    * Computed server-side after the trust-but-verify loop. Drives the curated-report
