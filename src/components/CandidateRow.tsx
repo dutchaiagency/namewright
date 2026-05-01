@@ -45,11 +45,13 @@ export function CandidateRow({
       <div className="flex justify-between items-start gap-3">
         <div className="flex items-center gap-3 flex-wrap">
           <h3 className="serif text-4xl font-medium text-[#111111]">{c.name}</h3>
-          {c.source && (
-            <span className="inline-block rounded-sm bg-[#F5F5F5] px-1.5 py-0.5 mono text-[10px] uppercase tracking-wider text-[#787774]">
-              {c.source === 'user_provided' ? 'Your idea' : 'Generated alternative'}
-            </span>
-          )}
+          <span className="inline-block rounded-sm bg-[#F5F5F5] px-1.5 py-0.5 mono text-[10px] uppercase tracking-wider text-[#787774]">
+            {c.source === 'user_provided'
+              ? 'Your idea'
+              : c.source === 'generated'
+                ? 'Generated alternative'
+                : 'Candidate'}
+          </span>
           {hasMarketplaceTld && !isConsidered && (
             <span
               className="inline-block rounded-sm bg-amber-100 px-1.5 py-0.5 mono text-[10px] uppercase tracking-wider text-amber-800"

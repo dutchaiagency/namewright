@@ -90,6 +90,10 @@ try {
     )
   await page.locator('button:has-text("Premium / refined")').click()
   await page.locator('button:has-text("Global")').click()
+  // Enter 3 candidate names (§7.5)
+  await page
+    .getByRole('textbox', { name: /name ideas you're considering/i })
+    .fill('Stndly\nDriftlog\nQuorient')
   await page.waitForTimeout(300)
   await shot(page, '02-form-filled')
   check(
@@ -151,6 +155,12 @@ try {
       await page.locator('text=Why it works').count() >= 2
     )
   }
+
+  // At least one provenance badge appears (§7.5)
+  check(
+    'at least one candidate provenance badge visible',
+    (await page.locator('span.mono:is(:text("Your idea"), :text("Generated alternative"), :text("Candidate"))').count()) > 0
+  )
 
   // Domain rendering should not have double dots
   await page.evaluate(() => window.scrollTo(0, 200))

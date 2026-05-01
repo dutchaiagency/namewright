@@ -280,15 +280,11 @@ export function IntakeForm() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-16">
         <div className="col-span-1 lg:col-span-5 space-y-6">
           <h1 className="serif text-5xl md:text-7xl font-medium tracking-tight leading-[0.9] text-[#111111]">
-            Name your brand.
-            <br />
-            <span className="italic text-[#787774]">Before you commit.</span>
+            Choose the right name <span className="italic text-[#787774]">before you commit.</span>
           </h1>
           <p className="text-lg text-[#787774] leading-relaxed max-w-md">
-            Get a high-fidelity naming report including our{' '}
-            <strong>Strategic Decision Triad</strong> (Safe vs. Bold),{' '}
-            <strong>6-dimension candidate scores</strong>, and full transparency into trademark and
-            domain signals.
+            Bring your name ideas — or start from scratch. Namewright compares, screens, and ranks
+            candidates with domain strength and preliminary trademark signals.
           </p>
         </div>
 
