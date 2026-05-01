@@ -12,7 +12,18 @@ Tagline: _"Choose the right name before you commit."_
 ```bash
 npm install
 cp .env.example .env.local  # fill in the keys — see .env.example for each var's purpose
-npm run dev                 # starts Next.js + stripe listen concurrently on :3000
+npm run dev:all             # starts Docker services + Next.js + stripe-listen + inngest on :3000
+```
+
+`dev:all` runs `docker-compose up` (KV emulator, Redis, Minio, Postgres) then starts the full dev stack. If services are already running it's a no-op.
+
+If you want to manage services separately:
+
+```bash
+npm run dev:services        # start Docker services only
+npm run dev                 # then start app servers (Next.js + stripe + inngest)
+npm run services:down       # tear down Docker services
+npm run services:status     # show container status
 ```
 
 First-time Stripe CLI setup (required for the combined `npm run dev`):
@@ -27,12 +38,12 @@ If you don't need webhook testing locally: `npm run dev:next` runs Next.js only.
 
 ### Local login (dev)
 
-The "View my reports" flow needs a Postgres-backed user. Bring up the local stack and seed the two dev accounts:
+The "View my reports" flow needs a Postgres-backed user. Services are started automatically by `npm run dev:all`, but you still need to migrate and seed on first run:
 
 ```bash
-docker compose up -d                # postgres, redis, kv-emulator, minio
-npx prisma migrate dev              # apply schema to local postgres
-npm run seed                        # creates seeded users
+npm run dev:services            # or: docker compose up -d
+npx prisma migrate dev          # apply schema to local postgres
+npm run seed                    # creates seeded users
 ```
 
 Seeded user accounts (`prisma/seed.ts`):
@@ -62,7 +73,11 @@ Without `RESEND_API_KEY` set, no email goes out (and the URL is not logged). Eit
 
 | Command                           | Purpose                                                                                                                          |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                     | Next.js + stripe-listen concurrently                                                                                             |
+| `npm run dev:all`                 | **Recommended**: starts Docker services then Next.js + stripe-listen + inngest                                                   |
+| `npm run dev`                     | App servers only (Next.js + stripe-listen + inngest) — assumes services are already running                                      |
+| `npm run dev:services`            | Start Docker services (KV emulator, Redis, Minio, Postgres) only                                                                 |
+| `npm run services:down`           | Stop and remove Docker services                                                                                                  |
+| `npm run services:status`         | Show Docker service container status                                                                                             |
 | `npm run dev:next`                | Next.js only                                                                                                                     |
 | `npm run dev:stripe`              | stripe-listen only                                                                                                               |
 | `npm run build`                   | production build                                                                                                                 |
