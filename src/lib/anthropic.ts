@@ -940,6 +940,13 @@ export function validateReportData(
         throw new Error(`candidates[${i}].triadLabel invalid: ${candidate.triadLabel}`)
       }
     }
+
+    // source — optional for backward compat with pre-v2 reports
+    if (candidate.source !== undefined && candidate.source !== null) {
+      if (!['user_provided', 'generated'].includes(candidate.source as string)) {
+        throw new Error(`candidates[${i}].source invalid: ${candidate.source}`)
+      }
+    }
   }
 
   // Cross-cutting invariants (ranking, prefix, topPicks integrity) — must
@@ -1098,17 +1105,21 @@ const ASCII_ONLY_CAVEAT =
 
 async function callGenerateCandidatesOnce(
   req: GenerateRequest,
-  opts: { requestId?: string; retryReason?: 'homoglyph' }
+  opts: { requestId?: string; retryReason?: 'homoglyph'; excludeNames?: string[] }
 ): Promise<{
   proposals: CandidateProposal[]
   filteredCandidates: import('./types').RejectedCandidate[]
 }> {
   const asciiCaveat = opts.retryReason === 'homoglyph' ? ASCII_ONLY_CAVEAT : ''
+  const exclusionNote =
+    (opts.excludeNames?.length ?? 0) > 0
+      ? `\n\nFounder's name ideas (already included — do NOT generate these or close variants):\n${opts.excludeNames!.map((n) => `- ${n}`).join('\n')}\n\nGenerate distinct, complementary alternatives only.`
+      : ''
   const userMessage = `Product: ${req.description}
 Name type: ${req.nameType === 'product' ? 'product within an existing company' : 'company entity'}
 Brand personality: ${req.personality}
 Constraints: ${req.constraints || 'none'}
-Primary market: ${req.geography}${asciiCaveat}
+Primary market: ${req.geography}${asciiCaveat}${exclusionNote}
 
 Generate brand name candidates as a JSON array.`
 
@@ -1195,7 +1206,7 @@ Generate brand name candidates as a JSON array.`
 
 export async function generateCandidates(
   req: GenerateRequest,
-  opts: { requestId?: string } = {}
+  opts: { requestId?: string; excludeNames?: string[] } = {}
 ): Promise<{
   proposals: CandidateProposal[]
   filteredCandidates: import('./types').RejectedCandidate[]
@@ -1271,6 +1282,14 @@ const SYNTHESISE_REPORT_PROMPT = `You are a brand strategy expert. You have been
 - Rank the full candidates array from most to least viable. Viability is determined by this priority order: (1) usability — unusable candidates always rank last; (2) trademark risk — low beats moderate beats uncertain beats high; (3) domain availability — more confirmed-available TLDs beats more uncertain TLDs beats more taken TLDs (never treat "uncertain" as a positive signal, it means we couldn't confirm); (4) strategic fit with the brand personality.
 - Write actionable nextSteps for each topPick. Scope is limited to trademark and domain actions only — e.g. "File USPTO application in Nice Class 42", "Register acmely.io immediately", "Commission a clearance search before filing". Do not include marketing, product, or business advice.
 
+# Candidate provenance
+- Candidates tagged "Source: user-provided" are name ideas submitted by the founder.
+- Candidates tagged "Source: generated alternative" were produced by this system.
+- Evaluate both groups fairly. Do NOT favour user-provided names just because the founder submitted them.
+- If a user-provided name is weak, generic, or has high trademark risk, say so directly in the rationale and trademarkNotes.
+- The recommendation and topPicks may select user-provided names, generated alternatives, or a mix — use evidence only.
+- Set source="user_provided" for candidates tagged "Source: user-provided"; set source="generated" for all others.
+
 # Output
 Call the record_report tool to output your answer.
 Valid values for "style": "descriptive", "invented", "metaphorical", "acronym", "compound".
@@ -1284,10 +1303,14 @@ export async function synthesiseReport(
     requestId?: string
     niceClassConfidence?: 'inferred' | 'fallback'
     rejectedCandidates?: import('./types').RejectedCandidate[]
+    candidateNames?: string[]
   } = {}
 ): Promise<ReportData> {
+  const userNameSet = new Set((opts.candidateNames ?? []).map((n) => n.toLowerCase().trim()))
+
   const candidateLines = verified
     .map((v) => {
+      const isUserProvided = userNameSet.has(v.name.toLowerCase().trim())
       const domainLines = Object.entries(v.domains.tlds)
         .map(([tld, status]) => `TLD ${tld}: ${status}`)
         .join('\n')
@@ -1304,16 +1327,15 @@ export async function synthesiseReport(
               .join('\n')}`
       const sources =
         v.trademark.sources.length > 0 ? v.trademark.sources.join(', ') : 'none (search degraded)'
-      // Surface the cross-source coverage status so the LLM can preserve
-      // it in trademarkNotes — without this the "No live conflicts found" /
-      // "Sources disagree" / "EUIPO unavailable" signal computed by
-      // mergeTrademarkResults is silently discarded (accuracy audit P0 #3).
       const coverageNote = extractCoverageNote(v.trademark.notes)
       const coverageLine = coverageNote ? `Coverage note: ${coverageNote}\n` : ''
+      const sourceLine = `Source: ${isUserProvided ? 'user-provided' : 'generated alternative'}\n`
+      const styleLine = isUserProvided ? '' : `Style: ${v.style}\n`
+      const rationale = isUserProvided
+        ? 'Rationale: (Founder-provided — evaluate this name based on the trademark and domain data below.)\n'
+        : `Rationale: ${v.rationale}\n`
       return `Name: ${v.name}
-Style: ${v.style}
-Rationale: ${v.rationale}
-Trademark risk (precomputed): ${v.trademark.risk}
+${styleLine}${sourceLine}${rationale}Trademark risk (precomputed): ${v.trademark.risk}
 Sources queried: ${sources}
 ${coverageLine}${conflictLines}
 ${domainLines}`
@@ -1449,6 +1471,12 @@ Produce the final brand name report as JSON.`
                           description:
                             "'usable' if at least one TLD is 'available' or 'for_sale'. Set strictly from the verified TLD statuses you receive in the input. Server overwrites whatever you emit, but populate this field correctly.",
                         },
+                        source: {
+                          type: 'string',
+                          enum: ['user_provided', 'generated'],
+                          description:
+                            "user_provided if this candidate is tagged 'Source: user-provided' in the input; generated otherwise. Server will overwrite based on the actual candidateNames list.",
+                        },
                       },
                       required: [
                         'name',
@@ -1460,6 +1488,7 @@ Produce the final brand name report as JSON.`
                         'scores',
                         'mechanism',
                         'usability',
+                        'source',
                       ],
                     },
                   },
@@ -1650,6 +1679,40 @@ Produce the final brand name report as JSON.`
       'curated report split: usable vs considered'
     )
 
+    // Server-side source authority: override LLM-set source with ground-truth
+    // derived from the known candidateNames list. Case-insensitive match so
+    // "deltaframe" matches "Deltaframe". Runs after usability curation so all
+    // server-authoritative fields are settled before invariant checks.
+    if (userNameSet.size > 0) {
+      for (const c of report.candidates) {
+        c.source = userNameSet.has(c.name.toLowerCase().trim()) ? 'user_provided' : 'generated'
+      }
+      // Detect user-provided names completely absent from both candidates and
+      // rejectedCandidates — add them to rejectedCandidates with a synthetic
+      // reason rather than silently discarding founder-submitted names.
+      const reportedNames = new Set([
+        ...report.candidates.map((c) => c.name.toLowerCase().trim()),
+        ...(report.rejectedCandidates ?? []).map((r) => r.name.toLowerCase().trim()),
+      ])
+      const dropped = (opts.candidateNames ?? []).filter(
+        (n) => !reportedNames.has(n.toLowerCase().trim())
+      )
+      if (dropped.length > 0) {
+        logger.warn(
+          { dropped, event: 'user_candidates_dropped' },
+          'user-provided names absent from synthesised report — adding to rejectedCandidates'
+        )
+        report.rejectedCandidates = report.rejectedCandidates ?? []
+        for (const name of dropped) {
+          report.rejectedCandidates.push({
+            name,
+            reason:
+              'Omitted during synthesis — may have been consolidated with a similar candidate or filtered during evaluation.',
+          })
+        }
+      }
+    }
+
     // Cross-cutting invariants run here, AFTER the trust-but-verify loop
     // has settled the final domain statuses AND the curation step has set
     // each candidate's `usability`. parseReport was invoked with
@@ -1706,6 +1769,17 @@ export async function generateReport(
     return mock
   }
 
+  // Build user-provided proposals from candidateNames. These bypass the LLM
+  // generation step but go through the same trademark/domain enrichment. The
+  // synthesis LLM receives them with a "Source: user-provided" tag and writes
+  // fresh style + rationale; the server then sets source authoritatively.
+  const userCandidateNames = (req.candidateNames ?? []).map(normalizeCandidateName).filter(Boolean)
+  const userProposals: CandidateProposal[] = userCandidateNames.map((name) => ({
+    name,
+    style: 'compound' as const, // placeholder; synthesis LLM re-classifies
+    rationale: 'Founder-provided candidate.',
+  }))
+
   // Step 1: candidate generation and Nice class inference run in parallel.
   // Both depend only on the brief, neither depends on the other, and
   // inference is cheap (~500ms) so the merged latency is dominated by
@@ -1715,7 +1789,7 @@ export async function generateReport(
   let niceClassResult: NiceClassResult
   try {
     const [genRes, ncRes] = await Promise.all([
-      generateCandidates(reqWithTlds, { requestId }),
+      generateCandidates(reqWithTlds, { requestId, excludeNames: userCandidateNames }),
       inferNiceClass(reqWithTlds, { requestId }),
     ])
     proposals = genRes.proposals
@@ -1724,6 +1798,18 @@ export async function generateReport(
   } catch (err) {
     throw tagStage('generate-candidates', err)
   }
+
+  // Merge: user-provided first so they're evaluated prominently, then generated
+  // alternatives. Deduplicate case-insensitively so an LLM-generated name that
+  // matches a user-provided name is dropped (user's version takes precedence).
+  const seenNames = new Set<string>()
+  const allProposals: CandidateProposal[] = []
+  for (const p of [...userProposals, ...proposals]) {
+    const key = p.name.toLowerCase()
+    if (seenNames.has(key)) continue
+    seenNames.add(key)
+    allProposals.push(p)
+  }
   const niceClass = niceClassResult.value
   logger.info(
     { requestId, niceClass, niceClassConfidence: niceClassResult.confidence },
@@ -1731,14 +1817,13 @@ export async function generateReport(
   )
 
   // Telemetry: warn if the LLM's style mix ignores the brief's personality.
-  // Kept as a soft check — upgrade to regenerate-on-violation once prod data
-  // shows how often this fires and how users feel about style misses.
+  // Use the generated proposals only — user-provided names have placeholder styles.
   validateStyleDistribution(req.personality, proposals)
 
   logProviderUsage({
     requestId,
     provider: 'signa',
-    calls: proposals.length,
+    calls: allProposals.length,
     notes: 'one search per candidate',
   })
   if (await isFlagEnabled(EUIPO_CROSS_CHECK_FLAG, { key: requestId }, false)) {
@@ -1746,7 +1831,7 @@ export async function generateReport(
       logProviderUsage({
         requestId,
         provider: 'euipo-direct',
-        calls: proposals.length,
+        calls: allProposals.length,
         notes: 'parallel cross-check via LD flag',
       })
     }
@@ -1754,7 +1839,7 @@ export async function generateReport(
   logProviderUsage({
     requestId,
     provider: 'dns-lookup',
-    calls: proposals.length * tlds.length,
+    calls: allProposals.length * tlds.length,
     notes: '3-layer aggregation (DNS+RDAP+WhoisJSON) per candidate × tld',
   })
 
@@ -1764,8 +1849,8 @@ export async function generateReport(
   // Run trademark (Signa, optionally + EUIPO via LD flag + geography gating)
   // and domain checks in parallel — independent I/O, fail open on either
   const [trademarkResult, domainResult] = await Promise.allSettled([
-    checkAllTrademarksWithCrossSource(proposals, niceClass, req.geography, requestId),
-    checkAllDomains(proposals, tlds),
+    checkAllTrademarksWithCrossSource(allProposals, niceClass, req.geography, requestId),
+    checkAllDomains(allProposals, tlds),
   ])
 
   if (trademarkResult.status === 'fulfilled') {
@@ -1795,7 +1880,7 @@ export async function generateReport(
     )
   }
 
-  const verified: VerifiedCandidate[] = proposals.map((p) => ({
+  const verified: VerifiedCandidate[] = allProposals.map((p) => ({
     ...p,
     trademark: trademarkMap.get(p.name) ?? {
       candidateName: p.name,
@@ -1815,6 +1900,7 @@ export async function generateReport(
       requestId,
       niceClassConfidence: niceClassResult.confidence,
       rejectedCandidates: filteredCandidates,
+      candidateNames: userCandidateNames.length > 0 ? userCandidateNames : undefined,
     })
   } catch (err) {
     throw tagStage('synthesise-report', err)

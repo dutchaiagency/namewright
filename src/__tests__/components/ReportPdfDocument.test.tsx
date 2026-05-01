@@ -180,9 +180,9 @@ describe('ReportPdfDocument', () => {
       ],
     })
     render(<ReportPdfDocument report={report} today="26 April 2026" />)
-    expect(screen.getByText(/THE SAFE BET/i)).toBeInTheDocument()
-    expect(screen.getByText(/THE BOLD MOVE/i)).toBeInTheDocument()
-    expect(screen.getByText(/BEST ALL-ROUNDER/i)).toBeInTheDocument()
+    expect(screen.getByText(/SAFEST CHOICE/i)).toBeInTheDocument()
+    expect(screen.getByText(/BOLDEST CHOICE/i)).toBeInTheDocument()
+    expect(screen.getByText(/BEST BALANCED CHOICE/i)).toBeInTheDocument()
     expect(screen.getByText('Safe option.')).toBeInTheDocument()
     expect(screen.getByText('File USPTO.')).toBeInTheDocument()
   })

@@ -250,6 +250,7 @@ function renderCandidateDetailHtml(c: ReportData['candidates'][number], i: numbe
       <h4 style="font-family:Georgia,'Source Serif 4',serif;font-weight:700;font-size:20px;margin:0;color:#1a1108;">${escapeHtml(c.name)}</h4>
       <span style="margin-left:auto;font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:${riskColorHex(c.trademarkRisk)};">${escapeHtml(c.trademarkRisk)} risk</span>
     </div>
+    ${c.source ? `<p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;margin:0 0 4px;">${c.source === 'user_provided' ? 'Your idea' : 'Generated alternative'}</p>` : ''}
     <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;margin:12px 0 4px;">Style</p>
     <p style="font-size:13px;color:#5c4a36;margin:0;line-height:1.7;">${escapeHtml(c.style)}</p>
     <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;margin:12px 0 4px;">Rationale</p>
@@ -372,6 +373,8 @@ function renderReportEmailText(report: ReportData): string {
   usableCandidates.forEach((c, i) => {
     lines.push('')
     lines.push(`${String(i + 1).padStart(2, '0')}  ${c.name}  [${c.trademarkRisk} risk]`)
+    if (c.source)
+      lines.push(`    ${c.source === 'user_provided' ? 'Your idea' : 'Generated alternative'}`)
     lines.push(`    Style: ${c.style}`)
     lines.push(`    Rationale: ${c.rationale}`)
     lines.push(`    Trademark notes: ${c.trademarkNotes}`)

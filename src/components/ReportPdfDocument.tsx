@@ -104,6 +104,16 @@ const s = StyleSheet.create({
   triadSafe: { backgroundColor: '#EAEAEA', color: '#111111' },
   triadBold: { backgroundColor: '#FF4F00', color: '#ffffff' },
   triadBest: { backgroundColor: '#111111', color: '#ffffff' },
+  sourceBadge: {
+    fontSize: 6,
+    fontFamily: 'Helvetica',
+    letterSpacing: 0.4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    backgroundColor: '#F5F5F5',
+    color: '#787774',
+    marginLeft: 4,
+  },
   topPickReason: {
     fontSize: 8.5,
     color: '#374151',
@@ -284,19 +294,28 @@ function CandidatePdfRow({
       {topPick && (
         <View style={s.topPickBadgeRow}>
           <Text style={s.topPickBadge}>TOP PICK</Text>
-          {c.triadLabel === 'safe' && <Text style={[s.triadBadge, s.triadSafe]}>THE SAFE BET</Text>}
+          {c.triadLabel === 'safe' && (
+            <Text style={[s.triadBadge, s.triadSafe]}>SAFEST CHOICE</Text>
+          )}
           {c.triadLabel === 'bold' && (
-            <Text style={[s.triadBadge, s.triadBold]}>THE BOLD MOVE</Text>
+            <Text style={[s.triadBadge, s.triadBold]}>BOLDEST CHOICE</Text>
           )}
           {c.triadLabel === 'best' && (
-            <Text style={[s.triadBadge, s.triadBest]}>BEST ALL-ROUNDER</Text>
+            <Text style={[s.triadBadge, s.triadBest]}>BEST BALANCED CHOICE</Text>
           )}
         </View>
       )}
       <View style={s.candidateHeader}>
-        <Text style={s.candidateName}>
-          {String(rank).padStart(2, '0')}. {c.name}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text style={s.candidateName}>
+            {String(rank).padStart(2, '0')}. {c.name}
+          </Text>
+          {c.source && (
+            <Text style={s.sourceBadge}>
+              {c.source === 'user_provided' ? 'YOUR IDEA' : 'GENERATED'}
+            </Text>
+          )}
+        </View>
         <Text
           style={[
             s.riskPill,
