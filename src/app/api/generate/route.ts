@@ -226,17 +226,34 @@ export async function POST(req: Request) {
     )
   }
 
-  // Per-IP daily quota — prevents a single actor from exhausting generation budget
-  const withinQuota = await checkAndIncrementDailyQuota(ip).catch(() => true)
+  // Per-IP daily quota — prevents a single actor from exhausting generation budget.
+  // Fail closed in production: a KV outage returns 503 rather than allowing unbounded generation.
+  let withinQuota: boolean
+  try {
+    withinQuota = await checkAndIncrementDailyQuota(ip)
+  } catch (err) {
+    log.warn(
+      { err: err instanceof Error ? err.message : String(err), ip, event: 'quota_check_failed' },
+      'daily generation quota check failed'
+    )
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        { error: 'Generation is temporarily unavailable. Please try again shortly.' },
+        { status: 503 }
+      )
+    }
+    withinQuota = true
+  }
   if (!withinQuota) {
     log.warn({ event: 'quota_exceeded', ip }, 'request rejected by daily quota')
     return NextResponse.json({ error: 'Daily limit reached. Try again tomorrow.' }, { status: 429 })
   }
 
-  // Dev-only header — lets the IntakeForm toggle override DEV_MOCK_PIPELINE
-  // per-request. Production hard-refuses this header inside generateReport
-  // (VERCEL_ENV=production check), so it can never affect paying users.
-  const devMockHeader = req.headers.get('x-dev-mock-pipeline')
+  // Dev-only header — lets the IntakeForm toggle override DEV_MOCK_PIPELINE per-request.
+  // Ignored entirely outside local development so it cannot be sent in production builds.
+  const allowDevMockHeader =
+    process.env.NODE_ENV === 'development' && process.env.VERCEL_ENV !== 'production'
+  const devMockHeader = allowDevMockHeader ? req.headers.get('x-dev-mock-pipeline') : null
   const mockPipeline = devMockHeader === '1' ? true : devMockHeader === '0' ? false : undefined
 
   log.info('report generation started')

@@ -248,4 +248,33 @@ describe('POST /api/generate', () => {
     const json = await res.json()
     expect(json.error).toMatch(/daily limit/i)
   })
+
+  it('returns 503 when daily quota KV check throws in production', async () => {
+    const originalNodeEnv = process.env.NODE_ENV
+    Object.defineProperty(process.env, 'NODE_ENV', { value: 'production', configurable: true })
+    ;(checkAndIncrementDailyQuota as jest.Mock).mockRejectedValueOnce(new Error('KV unavailable'))
+    const res = await POST(
+      makeRequest({
+        description: 'A note-taking app',
+        personality: 'Playful / approachable',
+        geography: 'US-first',
+      })
+    )
+    expect(res.status).toBe(503)
+    const json = await res.json()
+    expect(json.error).toMatch(/temporarily unavailable/i)
+    Object.defineProperty(process.env, 'NODE_ENV', { value: originalNodeEnv, configurable: true })
+  })
+
+  it('allows request when daily quota KV check throws in development', async () => {
+    ;(checkAndIncrementDailyQuota as jest.Mock).mockRejectedValueOnce(new Error('KV unavailable'))
+    const res = await POST(
+      makeRequest({
+        description: 'A note-taking app',
+        personality: 'Playful / approachable',
+        geography: 'US-first',
+      })
+    )
+    expect(res.status).toBe(200)
+  })
 })

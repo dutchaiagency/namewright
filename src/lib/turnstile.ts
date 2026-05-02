@@ -1,3 +1,5 @@
+import logger from '@/lib/logger'
+
 export async function verifyTurnstile(token: string, ip?: string): Promise<boolean> {
   const secret = process.env.TURNSTILE_SECRET_KEY
   if (!secret) {
@@ -19,9 +21,13 @@ export async function verifyTurnstile(token: string, ip?: string): Promise<boole
     })
     const data = (await res.json()) as { success?: boolean }
     return data.success === true
-  } catch {
-    // Network error or timeout — fail open so Cloudflare outages don't block real users.
-    // The quota guard and Inngest idempotency still limit abuse.
-    return true
+  } catch (err) {
+    // Network error or timeout — fail closed in production so a Cloudflare outage
+    // cannot be exploited to bypass bot protection on the expensive generation route.
+    logger.warn(
+      { event: 'turnstile_network_error', err: err instanceof Error ? err.message : String(err) },
+      'Turnstile network error during verification'
+    )
+    return process.env.NODE_ENV !== 'production'
   }
 }
