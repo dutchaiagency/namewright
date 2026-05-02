@@ -121,19 +121,19 @@ export function IntakeForm() {
     if (!loading) return
     const stepTimings = [0, 8000, 18000, 28000]
     const stepTimers = stepTimings.map((delay, i) => setTimeout(() => setLoadingStep(i), delay))
-    // Rotate tips every ~12 seconds, offset from step changes
-    const tipTimings = [0, 12000, 24000]
-    const tipTimers = tipTimings.map((delay, i) =>
-      setTimeout(() => setLoadingTipIndex(i % LOADING_TIPS.length), delay)
+    const tipInterval = setInterval(
+      () => setLoadingTipIndex((prev) => (prev + 1) % LOADING_TIPS.length),
+      12000
     )
     return () => {
       stepTimers.forEach(clearTimeout)
-      tipTimers.forEach(clearTimeout)
+      clearInterval(tipInterval)
     }
   }, [loading])
 
   async function handleSubmit() {
     setLoading(true)
+    setLoadingTipIndex(0)
     setError(null)
     try {
       const { names: candidateNames } = parseCandidateNames(candidateNamesRaw)
