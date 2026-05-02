@@ -5,6 +5,7 @@ import { signSession, verifySession } from '@/lib/session'
 import { validateEnv } from '@/lib/env'
 import { consumeAuthNonce } from '@/lib/kv'
 import { getReport } from '@/lib/r2'
+import { notifySlack } from '@/lib/alerts'
 import logger from '@/lib/logger'
 
 export async function GET(request: NextRequest) {
@@ -34,11 +35,17 @@ export async function GET(request: NextRequest) {
   try {
     stripeSession = await stripe().checkout.sessions.retrieve(sessionId)
   } catch (err) {
-    log.error(
-      { err: err instanceof Error ? err.message : String(err) },
-      'Stripe session retrieve failed'
+    const errMsg = err instanceof Error ? err.message : String(err)
+    log.error({ err: errMsg, sessionId, reportId }, 'Stripe session retrieve failed after payment')
+    await notifySlack({
+      severity: 'critical',
+      title: 'Paid auth: Stripe session retrieve failed',
+      details: { sessionId, reportId, error: errMsg },
+      requestId: sessionId,
+    })
+    return NextResponse.redirect(
+      new URL(`/payment/recovery?report_id=${reportId}&reason=stripe-retrieve-failed`, request.url)
     )
-    return NextResponse.redirect(new URL('/', request.url))
   }
 
   if (stripeSession.payment_status !== 'paid' || stripeSession.metadata?.reportId !== reportId) {
@@ -47,7 +54,16 @@ export async function GET(request: NextRequest) {
 
   const report = await getReport(reportId)
   if (!report) {
-    return NextResponse.redirect(new URL('/', request.url))
+    log.error({ sessionId, reportId }, 'Paid session: report missing from R2 after payment')
+    await notifySlack({
+      severity: 'critical',
+      title: 'Paid auth: report missing from R2',
+      details: { sessionId, reportId },
+      requestId: sessionId,
+    })
+    return NextResponse.redirect(
+      new URL(`/payment/recovery?report_id=${reportId}&reason=report-not-found`, request.url)
+    )
   }
 
   const cookieStore = await cookies()

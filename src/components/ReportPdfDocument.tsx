@@ -162,6 +162,18 @@ const s = StyleSheet.create({
     lineHeight: 1.6,
     fontFamily: 'Helvetica-Oblique',
   },
+  providerCaveatBox: {
+    marginBottom: 16,
+    padding: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: '#9ca3af',
+    backgroundColor: '#f3f4f6',
+  },
+  providerCaveatText: {
+    fontSize: 9,
+    color: '#374151',
+    lineHeight: 1.5,
+  },
   tightNamespaceBox: {
     marginBottom: 16,
     padding: 12,
@@ -540,6 +552,12 @@ export function ReportPdfDocument({ report, today }: { report: ReportData; today
             registrar and a qualified IP attorney before filing or registering.
           </Text>
         </View>
+
+        {report.providerCaveat && (
+          <View style={s.providerCaveatBox} wrap={false}>
+            <Text style={s.providerCaveatText}>{report.providerCaveat}</Text>
+          </View>
+        )}
 
         {report.tightNamespaceNote && (
           <View style={s.tightNamespaceBox} wrap={false}>

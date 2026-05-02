@@ -190,25 +190,52 @@ export async function checkDomain(hostname: string): Promise<DomainCheck> {
   return { status, signals: { dns, rdap, registrar: dd } }
 }
 
+// Limits how many candidate hostnames are probed in parallel. Each hostname
+// still fans out to DNS + RDAP + registrar concurrently; this cap prevents
+// a 12-candidate × 5-TLD report from firing 180 outbound probes at once.
+const DOMAIN_CHECK_CONCURRENCY = 6
+
+async function runWithConcurrency<T>(
+  tasks: Array<() => Promise<T>>,
+  limit: number
+): Promise<PromiseSettledResult<T>[]> {
+  const results: PromiseSettledResult<T>[] = new Array(tasks.length)
+  let nextIndex = 0
+
+  async function worker() {
+    while (nextIndex < tasks.length) {
+      const i = nextIndex++
+      try {
+        results[i] = { status: 'fulfilled', value: await tasks[i]() }
+      } catch (reason) {
+        results[i] = { status: 'rejected', reason }
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker))
+  return results
+}
+
 export async function checkAllDomains(
   candidates: CandidateProposal[],
   tlds: string[]
 ): Promise<Map<string, DomainAvailability>> {
-  const settled = await Promise.allSettled(
-    candidates.map(async (c) => {
-      const slug = c.name
-        .toLowerCase()
-        .replace(/\s+/g, '-')
-        .replace(/[^a-z0-9-]/g, '')
-      const checks = await Promise.all(tlds.map((tld) => checkDomain(`${slug}.${tld}`)))
-      const availability: DomainAvailability = {
-        tlds: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].status])),
-        tldSignals: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].signals])),
-        alternates: [],
-      }
-      return { name: c.name, availability }
-    })
-  )
+  const tasks = candidates.map((c) => async () => {
+    const slug = c.name
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9-]/g, '')
+    const checks = await Promise.all(tlds.map((tld) => checkDomain(`${slug}.${tld}`)))
+    const availability: DomainAvailability = {
+      tlds: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].status])),
+      tldSignals: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].signals])),
+      alternates: [],
+    }
+    return { name: c.name, availability }
+  })
+
+  const settled = await runWithConcurrency(tasks, DOMAIN_CHECK_CONCURRENCY)
 
   return new Map(
     settled.map((result, i) => {

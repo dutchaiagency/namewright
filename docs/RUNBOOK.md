@@ -138,7 +138,7 @@ If misconfig persists >30min and you cannot get the secret rotated, downstream c
 curl -H "Authorization: Bearer $CRON_SECRET" https://namewright.co/api/cron/stripe-reconcile
 ```
 
-Per `src/app/api/cron/stripe-reconcile/route.ts`, it will Slack-alert the missing reportIds. Note: the cron currently does `kv.get('report:${reportId}')` (legacy from pre-R2 storage). After the R2 migration, KV no longer holds reports, so the cron will report 100% missing if it actually runs against fresh data. The "missing" list is still useful as a rough cross-reference of paid sessions in the lookback window, but treat the count as noise until the cron is rewritten to query R2 (`getReport`) or Postgres (`prisma.reportRecord`). Email-me-a-copy customers in that list will not have received their email — manually trigger via `sendReportEmail` from a one-shot script <TBD: script not yet written; for now, paste reportId into a dev session and call the function directly>.
+Per `src/app/api/cron/stripe-reconcile/route.ts`, it checks each paid session against R2 (`getReport`) and Postgres (`prisma.reportRecord`), then Slack-alerts gaps split into `critical` (R2 missing, or DB missing when email was available) and `expectedNoEmail` (DB missing but no email was available — expected, not a customer-facing problem). The response body is `{ sessionsChecked, critical, expectedNoEmail, truncated, durationMs }`. Email-me-a-copy customers in the critical list will not have received their email — manually trigger via `sendReportEmail` from a one-shot script <TBD: script not yet written; for now, use §14.7>.
 
 ---
 
@@ -503,7 +503,136 @@ reverted the alias-set fix.
 
 ---
 
-## 14. Open items for founder
+## 14. Support recovery SOP — "customer paid but can't access their report"
+
+This is the most common beta support case. Work through the steps in order.
+
+### 14.1 Gather identifiers from the customer
+
+Ask for any of:
+
+- Purchase email address
+- Receipt / payment confirmation email (contains the Stripe charge ID or last-4)
+- The URL they landed on after checkout (contains `report_id=…`)
+- Browser — did they see the report, or did they land on `/payment/recovery`?
+
+You need at least one identifier before proceeding.
+
+### 14.2 Given Stripe session ID → find reportId
+
+```
+# In Stripe dashboard → Payments → search the charge
+# Or via CLI:
+stripe checkout sessions retrieve cs_live_<...> --expand metadata
+```
+
+The `metadata.reportId` field is the UUID used everywhere else.
+
+### 14.3 Given email → find User + ReportRecord
+
+```sql
+-- In Prisma Studio (npx prisma studio) or direct Postgres:
+SELECT u.id, u.email, r.id AS report_id, r."createdAt"
+FROM "User" u
+JOIN "ReportRecord" r ON r."userId" = u.id
+WHERE u.email = 'customer@example.com';
+```
+
+If no row: webhook DB upsert failed, or buyer skipped email and Stripe had no `customer_details.email`. Cross-check Stripe session directly.
+
+### 14.4 Given reportId → confirm R2 JSON exists
+
+```bash
+# From a dev environment with R2 env vars set:
+node -e "
+const { getReport } = require('./src/lib/r2');
+getReport('<reportId>').then(r => console.log(r ? 'EXISTS' : 'MISSING'));
+"
+```
+
+Or check the Cloudflare R2 dashboard → bucket → `reports/<reportId>.json`.
+
+If missing: the Inngest `save-report` step failed. Check Inngest dashboard for the job. The report cannot be recovered without regeneration.
+
+### 14.5 Given reportId → confirm PDF exists
+
+Same approach but `reports/<reportId>.pdf`. Missing PDF is non-critical — the on-demand render fallback in `/api/report/[id]/pdf` will regenerate it.
+
+### 14.6 Given reportId → confirm paid status
+
+```bash
+# Stripe CLI: find the session with this reportId in metadata
+stripe checkout sessions list --limit 100 | grep '<reportId>'
+# Then retrieve:
+stripe checkout sessions retrieve cs_live_<...>
+# payment_status should be "paid"
+```
+
+### 14.7 Resend report email manually
+
+If the report exists in R2 but the customer never received the email:
+
+```typescript
+// One-shot dev script (adjust path as needed):
+import { getReport } from './src/lib/r2'
+import { sendReportEmail } from './src/lib/email'
+
+const reportId = '<reportId>'
+const report = await getReport(reportId)
+if (!report) throw new Error('Report not found in R2')
+const result = await sendReportEmail({ to: 'customer@example.com', reportId, report })
+console.log(result)
+```
+
+Verify `RESEND_API_KEY` and `RESEND_FROM_ADDRESS` are set before running.
+
+### 14.8 Session link expired or lost
+
+If the customer has the `report_id` but the session cookie expired (7d):
+
+1. Confirm the report exists in R2 (§14.4).
+2. Confirm paid status in Stripe (§14.6).
+3. Send them the `/preview?report_id=<reportId>` link and ask them to purchase again — this re-issues a cookie. **Do not regenerate** — the same reportId unlocks the existing report.
+
+Alternatively, if they have an account (magic-link sign-in), the report will appear in `/my-reports` automatically once the `ReportRecord` is mapped.
+
+### 14.9 When to regenerate vs refund
+
+| Situation                                          | Action                           |
+| -------------------------------------------------- | -------------------------------- |
+| R2 JSON exists, session just expired               | Send `/preview` link (§14.8)     |
+| R2 JSON exists, customer never received email      | Resend email (§14.7)             |
+| R2 JSON missing, Inngest `save-report` step failed | Refund — report data is gone     |
+| R2 JSON missing, provider errors (all uncertain)   | Offer regeneration or refund     |
+| Payment disputed / not actually `paid` in Stripe   | Do not resend; let Stripe handle |
+
+### 14.10 What to tell the customer
+
+Use the template in §7 for refund cases.
+
+For "report exists but access lost" cases:
+
+```
+Hi [name],
+
+Thanks for reaching out. I've found your report — it's ready.
+Here's a direct link to view it: https://namewright.co/preview?report_id=<reportId>
+
+Click the button to unlock your full report — you'll need to go through the
+quick checkout again to re-issue your access link. If anything is wrong please
+reply and I'll sort it out directly.
+
+— Michael
+Founder, Namewright
+```
+
+If the report needs a full refund instead:
+
+Use the §7 template. Do NOT share a reportId in the refund email — the customer no longer needs it and it could be confusing.
+
+---
+
+## 15. Open items for founder
 
 These TBDs are flagged inline above. Resolve them before treating this as the working runbook:
 
@@ -519,7 +648,7 @@ These TBDs are flagged inline above. Resolve them before treating this as the wo
 - Anthropic auto-reload thresholds (§2.4)
 - EUIPO support contact path (§4.3)
 - Inngest production team URL (§9.1)
-- Rewrite `/api/cron/stripe-reconcile` to query R2 / Postgres instead of legacy KV `report:` keys (§3.5)
+- Manual `sendReportEmail` recovery script (see §14.7 for inline approach)
 
 ---
 

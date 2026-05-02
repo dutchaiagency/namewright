@@ -111,22 +111,30 @@ export async function POST(req: Request) {
           emailReason = result.reason
         }
       }
+    }
 
-      // Map ReportRecord to User — two-step so Stripe retries are idempotent.
-      // Nested create in a single upsert would throw a unique-constraint error
-      // on the second delivery of the same event.
+    // Map ReportRecord to User for all paid buyers, not just email opt-ins.
+    // reportEmail = explicit opt-in address; fall back to session.customer_details.email
+    // (the address Stripe collected at checkout) for buyers who skipped the opt-in.
+    // This ensures every paid report has an account-level recovery path.
+    // Email delivery is still gated on reportEmail above; mappingEmail is only
+    // used for DB association and is never emailed here.
+    const mappingEmail = reportEmail || session.customer_details?.email || null
+    if (mappingEmail) {
+      // Two-step so Stripe retries are idempotent. Nested create in a single
+      // upsert would throw a unique-constraint error on the second delivery.
       try {
         const user = await prisma.user.upsert({
-          where: { email: reportEmail.toLowerCase() },
+          where: { email: mappingEmail.toLowerCase() },
           update: {},
-          create: { email: reportEmail.toLowerCase() },
+          create: { email: mappingEmail.toLowerCase() },
         })
 
         const existingReport = await prisma.reportRecord.findUnique({ where: { id: reportId } })
         if (existingReport) {
           if (existingReport.userId === user.id) {
             log.info(
-              { reportEmail, reportId },
+              { mappingEmail, reportId },
               'ReportRecord already mapped to this user — idempotent retry'
             )
           } else {
@@ -141,21 +149,26 @@ export async function POST(req: Request) {
                 reportId,
                 existingUserId: existingReport.userId,
                 newUserId: user.id,
-                reportEmail,
+                mappingEmail,
               },
               requestId,
             })
           }
         } else {
           await prisma.reportRecord.create({ data: { id: reportId, userId: user.id } })
-          log.info({ reportEmail, reportId }, 'Successfully mapped report to user in DB')
+          log.info({ mappingEmail, reportId }, 'Successfully mapped report to user in DB')
         }
       } catch (dbErr) {
         log.error(
-          { err: dbErr instanceof Error ? dbErr.message : String(dbErr), reportId, reportEmail },
+          { err: dbErr instanceof Error ? dbErr.message : String(dbErr), reportId, mappingEmail },
           'Failed to map report to user in DB'
         )
       }
+    } else {
+      log.warn(
+        { stripeEventId: event.id, sessionId: session.id, reportId },
+        'No email available for DB mapping — report will be inaccessible via account recovery'
+      )
     }
 
     // Audit trail so support can reconstruct `stripe session → reportId` from

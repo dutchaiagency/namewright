@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import type { Candidate } from '@/lib/types'
+import type { Candidate, PreviewCandidate } from '@/lib/types'
 
 // Helper for formatting keys
 const formatScoreKey = (key: string) => {
@@ -24,18 +24,20 @@ export function CandidateRow({
   previewLocked = false,
   topPick,
 }: {
-  c: Candidate
+  c: Candidate | PreviewCandidate
   index: number
   previewLocked?: boolean
   topPick?: { reasoning: string; nextSteps: string }
 }) {
   const isTopPick = !!topPick
+  const domainTlds = 'domains' in c ? c.domains.tlds : {}
   const isConsidered =
     (c.usability ??
-      (Object.values(c.domains.tlds).some((s) => s === 'available' || s === 'for_sale')
+      (Object.values(domainTlds).some((s) => s === 'available' || s === 'for_sale')
         ? 'usable'
         : 'considered')) === 'considered'
-  const hasMarketplaceTld = Object.values(c.domains.tlds).includes('for_sale')
+  const hasMarketplaceTld =
+    'domains' in c ? Object.values(c.domains.tlds).includes('for_sale') : c.hasMarketplaceTld
   const [detailsOpen, setDetailsOpen] = useState(false)
 
   return (
@@ -175,7 +177,7 @@ export function CandidateRow({
       )}
 
       {/* Secondary details — mechanism, dim scores, TM notes, alternates, domain signals */}
-      {!previewLocked && detailsOpen && (
+      {'domains' in c && !previewLocked && detailsOpen && (
         <div className="space-y-6 pt-2">
           {c.mechanism && (
             <p className="text-xs italic text-[#787774] border-l-2 border-[#FF4F00] pl-3">

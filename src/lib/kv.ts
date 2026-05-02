@@ -1,4 +1,5 @@
 import { kv } from '@vercel/kv'
+import type { PreviewCandidate } from './types'
 
 // Nonce is single-use (atomic getdel below) — 24h is plenty for the
 // post-checkout redirect window. Deliberately shorter than report TTL.
@@ -43,7 +44,7 @@ export type JobStatusPayload =
   | {
       status: 'completed'
       reportId: string
-      preview: unknown[]
+      preview: PreviewCandidate[]
       summary: string
       totalCount: number
     }

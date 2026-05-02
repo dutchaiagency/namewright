@@ -11,14 +11,21 @@ type RouteLimit = {
 }
 
 // Per-route rate limits. Keep this list small and the matcher in sync below.
+// Static routes use exact-match; prefix entries (ending in '/') match any sub-path.
 const ROUTE_LIMITS: Record<string, RouteLimit> = {
   '/api/generate': { bucket: 'generate', windowSeconds: 60, max: 5 },
   '/api/checkout': { bucket: 'checkout', windowSeconds: 60, max: 10 },
   '/api/preview': { bucket: 'preview', windowSeconds: 60, max: 30 },
+  // Status SSE is polled frequently during generation; 120/min allows ~2 req/s
+  // per IP while still blocking runaway scrapers.
+  '/api/status/': { bucket: 'status', windowSeconds: 60, max: 120 },
 }
 
 export async function proxy(request: NextRequest) {
-  const limit = ROUTE_LIMITS[request.nextUrl.pathname]
+  const path = request.nextUrl.pathname
+  const limit =
+    ROUTE_LIMITS[path] ??
+    Object.entries(ROUTE_LIMITS).find(([k]) => k.endsWith('/') && path.startsWith(k))?.[1]
   if (!limit) {
     return NextResponse.next()
   }
@@ -57,5 +64,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/api/generate', '/api/checkout', '/api/preview'],
+  matcher: ['/api/generate', '/api/checkout', '/api/preview', '/api/status/:path*'],
 }

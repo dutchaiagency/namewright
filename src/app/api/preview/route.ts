@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getReport } from '@/lib/r2'
+import { toPreviewCandidates } from '@/lib/types'
 
 // Privacy model: this endpoint is intentionally unauthenticated.
 // The preview is the pre-payment teaser shown to all visitors. Sensitive
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     summary: report.summary,
-    preview: report.candidates.slice(0, 3),
+    preview: toPreviewCandidates(report.candidates.slice(0, 3)),
     totalCount: report.candidates.length,
   })
 }

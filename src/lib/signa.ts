@@ -113,7 +113,7 @@ function toConflict(r: SignaSearchResult): TrademarkConflict {
 function buildNotes(candidateName: string, conflicts: TrademarkConflict[]): string {
   const live = conflicts.filter((c) => c.isLive)
   if (live.length === 0) {
-    return `No active conflicts found for "${candidateName}" across queried offices.`
+    return `No active conflicts were returned for "${candidateName}" by the queried offices; coverage may be incomplete.`
   }
   const cited = live.slice(0, 3).map((c) => {
     const parts = [c.markText]

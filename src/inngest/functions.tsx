@@ -8,6 +8,7 @@ import { ReportPdfDocument } from '@/components/ReportPdfDocument'
 import Anthropic from '@anthropic-ai/sdk'
 import logger from '@/lib/logger'
 import type { GenerateRequest } from '@/lib/types'
+import { toPreviewCandidates } from '@/lib/types'
 
 export const generateReportJob = inngest.createFunction(
   {
@@ -68,6 +69,7 @@ export const generateReportJob = inngest.createFunction(
             tlds: body.tlds,
             nameType: body.nameType,
             candidateNames: body.candidateNames,
+            avoidNames: body.avoidNames,
           },
           { requestId, mockPipeline }
         )
@@ -165,7 +167,7 @@ export const generateReportJob = inngest.createFunction(
       await setJobStatus(jobId, {
         status: 'completed',
         reportId,
-        preview: report.candidates.slice(0, 3),
+        preview: toPreviewCandidates(report.candidates.slice(0, 3)),
         summary: report.summary,
         totalCount: report.candidates.length,
       })

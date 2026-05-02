@@ -142,6 +142,18 @@ export interface ReportData {
    * has a healthy usable count.
    */
   tightNamespaceNote?: string | null
+  /**
+   * Shown when one or more external providers (Signa, RDAP, registrar) were
+   * unavailable during generation, lowering signal confidence. Null when all
+   * sources returned data. Optional for backward compat with pre-v2 reports.
+   */
+  providerCaveat?: string | null
+  /**
+   * Integer version of the report schema. Absent on pre-v2 reports stored
+   * before this field was introduced. Consumers must treat absence as v1.
+   * Current version: 2.
+   */
+  schemaVersion?: number
 }
 
 export interface GenerateRequest {
@@ -155,9 +167,44 @@ export interface GenerateRequest {
   avoidNames?: string[]
 }
 
+// Sanitized teaser returned by /api/preview and stored in job-status KV.
+// Contains only the fields needed to render the pre-paywall preview — no
+// trademarkNotes, domain breakdown, tldSignals, alternates, or dimension scores.
+export interface PreviewCandidate extends CandidateProposal {
+  trademarkRisk: 'low' | 'moderate' | 'high' | 'uncertain'
+  triadLabel?: 'safe' | 'bold' | 'best' | 'avoid' | null
+  source?: 'user_provided' | 'generated'
+  usability?: 'usable' | 'considered'
+  hasMarketplaceTld: boolean
+  scores?: {
+    brandPotential?: number
+    commitmentReadiness?: number
+  }
+}
+
+export function toPreviewCandidates(candidates: Candidate[]): PreviewCandidate[] {
+  return candidates.map((c) => ({
+    name: c.name,
+    style: c.style,
+    rationale: c.rationale,
+    trademarkRisk: c.trademarkRisk,
+    triadLabel: c.triadLabel,
+    source: c.source,
+    usability: c.usability,
+    hasMarketplaceTld: Object.values(c.domains.tlds).includes('for_sale'),
+    scores:
+      c.scores?.brandPotential !== undefined || c.scores?.commitmentReadiness !== undefined
+        ? {
+            brandPotential: c.scores?.brandPotential,
+            commitmentReadiness: c.scores?.commitmentReadiness,
+          }
+        : undefined,
+  }))
+}
+
 export interface GenerateResponse {
   reportId: string
-  preview: Candidate[]
+  preview: PreviewCandidate[]
   summary: string
 }
 

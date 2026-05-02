@@ -258,7 +258,7 @@ export const SAMPLE_REPORT: ReportData = {
       name: 'Cleardesk',
       style: 'descriptive',
       rationale:
-        "Plainly describes the outcome — a cleared queue. Easy to remember and explain, but the descriptive register makes the mark harder to defend on a trademark register and crowds it among 'clear-' help-desk tools.",
+        "Plainly describes the outcome — an empty queue. Easy to remember and explain, but the descriptive register makes the mark harder to defend on a trademark register and crowds it among 'clear-' help-desk tools.",
       mechanism:
         "Mechanism: Compound descriptives work in consumer markets where clarity wins at shelf; in B2B SaaS they create trademark risk (offices refuse 'merely descriptive' marks) and invite confusion with adjacent clear-desk products.",
       trademarkRisk: 'moderate',
@@ -373,7 +373,7 @@ export const SAMPLE_REPORT: ReportData = {
     {
       name: 'Resolvyn',
       reasoning:
-        'Strongest overall posture in this set — clear trademark field, all three priority TLDs available, and the meaning of the mark is still legible to a buyer reading it for the first time. Defensible on the register and bookable today. Brand Potential 82/100, Commitment Readiness 79/100.',
+        'Strongest overall posture in this set — clear trademark field, all three priority TLDs available, and the meaning of the mark is still legible to a buyer reading it for the first time. Low initial conflict signals and available to register today. Brand Potential 82/100, Commitment Readiness 79/100.',
       nextSteps:
         'Register resolvyn.com, resolvyn.io, and resolvyn.co before announcing. File a US intent-to-use application in Nice Class 42 once an attorney has run a full clearance search.',
     },

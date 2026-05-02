@@ -3,7 +3,7 @@ import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { FreePreview } from '@/components/FreePreview'
-import type { Candidate } from '@/lib/types'
+import type { PreviewCandidate } from '@/lib/types'
 
 function ErrorPane({ state }: { state: 'no-id' | 'expired' | 'error' }) {
   if (state === 'no-id') {
@@ -40,13 +40,13 @@ function ErrorPane({ state }: { state: 'no-id' | 'expired' | 'error' }) {
           className="mono text-[10px] tracking-widest uppercase mb-3"
           style={{ color: 'var(--color-text-4)' }}
         >
-          Browser link expired
+          Preview link unavailable
         </p>
         <p
           className="display font-normal leading-snug mb-5"
           style={{ fontSize: 22, letterSpacing: '-0.015em', color: 'var(--color-text-1)' }}
         >
-          This preview link has expired after 7 days.
+          This preview link is no longer available.
         </p>
         <p className="ink-soft mb-3" style={{ fontSize: 14, fontWeight: 300, lineHeight: 1.7 }}>
           If you opted in to receive a copy by email at checkout, your full report is in your inbox.
@@ -112,7 +112,7 @@ function PreviewContent() {
   const params = useSearchParams()
   const reportId = params.get('report_id') ?? ''
   const [summary, setSummary] = useState('')
-  const [candidates, setCandidates] = useState<Candidate[]>([])
+  const [candidates, setCandidates] = useState<PreviewCandidate[]>([])
   const [totalCount, setTotalCount] = useState(0)
   // `loading` starts true when there's a reportId so first paint shows the
   // loading state instead of flashing the not-found view while the effect
@@ -145,13 +145,13 @@ function PreviewContent() {
     if (!reportId) return
 
     try {
-      const stored = sessionStorage.getItem('report_preview')
+      const stored = sessionStorage.getItem(`report_preview_${reportId}`)
       if (stored) {
-        const parsed = JSON.parse(stored) as Candidate[]
+        const parsed = JSON.parse(stored) as PreviewCandidate[]
         if (parsed.length > 0) {
-          setSummary(sessionStorage.getItem('report_summary') ?? '')
+          setSummary(sessionStorage.getItem(`report_summary_${reportId}`) ?? '')
           setCandidates(parsed)
-          setTotalCount(Number(sessionStorage.getItem('report_total_count') ?? 0))
+          setTotalCount(Number(sessionStorage.getItem(`report_total_count_${reportId}`) ?? 0))
           setLoading(false)
           return
         }

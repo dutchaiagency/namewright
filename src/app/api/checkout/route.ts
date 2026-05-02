@@ -86,9 +86,9 @@ export async function POST(req: Request) {
             currency: 'usd',
             unit_amount: 1900,
             product_data: {
-              name: 'Brand Name Research Report',
+              name: 'Namewright Naming Decision Report',
               description:
-                '8–12 ranked brand name candidates with trademark risk assessment and domain availability',
+                'Founder naming decision report with candidate comparison, Brand Potential, Commitment Readiness, domain strength, and preliminary trademark-risk signals',
             },
           },
           quantity: 1,

@@ -28,7 +28,7 @@ export default function SamplePage() {
           </span>
         </Link>
         <span className="mono text-[11px] ink-softer">
-          {SAMPLE_REPORT.candidates.length} candidates · trademark research included
+          {SAMPLE_REPORT.candidates.length} candidates · preliminary screening included
         </span>
       </header>
 

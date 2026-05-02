@@ -32,7 +32,11 @@ function makeRequest() {
 
 function mockSessions(sessions: object[]) {
   mockStripe.mockReturnValue({
-    checkout: { sessions: { list: jest.fn().mockResolvedValue({ data: sessions }) } },
+    checkout: {
+      sessions: {
+        list: jest.fn().mockResolvedValue({ data: sessions, has_more: false }),
+      },
+    },
   })
 }
 
@@ -40,6 +44,7 @@ const PAID_SESSION = {
   id: 'cs_test_1',
   payment_status: 'paid',
   metadata: { reportId: 'report-abc', reportEmail: 'buyer@example.com' },
+  customer_details: { email: 'buyer@example.com' },
 }
 
 beforeEach(() => {
@@ -52,7 +57,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
     expect(res.status).toBe(401)
   })
 
-  it('reports zero missing when report exists in both R2 and Postgres', async () => {
+  it('reports zero critical when report exists in both R2 and Postgres', async () => {
     mockSessions([PAID_SESSION])
     mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
     mockFindUnique.mockResolvedValue({ id: 'report-abc', userId: 'user-1', createdAt: new Date() })
@@ -60,45 +65,46 @@ describe('GET /api/cron/stripe-reconcile', () => {
     const res = await GET(makeRequest())
     const json = await res.json()
     expect(res.status).toBe(200)
-    expect(json.missing).toBe(0)
+    expect(json.critical).toBe(0)
+    expect(json.expectedNoEmail).toBe(0)
     expect(mockNotifySlack).not.toHaveBeenCalled()
   })
 
-  it('flags a session missing from R2 but present in Postgres', async () => {
+  it('flags critical when session is missing from R2', async () => {
     mockSessions([PAID_SESSION])
     mockGetReport.mockResolvedValue(null)
     mockFindUnique.mockResolvedValue({ id: 'report-abc', userId: 'user-1', createdAt: new Date() })
 
     const res = await GET(makeRequest())
     const json = await res.json()
-    expect(json.missing).toBe(1)
+    expect(json.critical).toBe(1)
     expect(mockNotifySlack).toHaveBeenCalledWith(expect.objectContaining({ severity: 'critical' }))
   })
 
-  it('flags a session present in R2 but missing from Postgres', async () => {
+  it('flags critical when session has email but is missing from Postgres', async () => {
     mockSessions([PAID_SESSION])
     mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
     mockFindUnique.mockResolvedValue(null)
 
     const res = await GET(makeRequest())
     const json = await res.json()
-    expect(json.missing).toBe(1)
+    expect(json.critical).toBe(1)
     expect(mockNotifySlack).toHaveBeenCalledWith(expect.objectContaining({ severity: 'critical' }))
   })
 
-  it('flags a session missing from both R2 and Postgres with both flags set', async () => {
+  it('flags critical when missing from both R2 and Postgres', async () => {
     mockSessions([PAID_SESSION])
     mockGetReport.mockResolvedValue(null)
     mockFindUnique.mockResolvedValue(null)
 
     const res = await GET(makeRequest())
     const json = await res.json()
-    expect(json.missing).toBe(1)
+    expect(json.critical).toBe(1)
     expect(mockNotifySlack).toHaveBeenCalledWith(
       expect.objectContaining({
         severity: 'critical',
         details: expect.objectContaining({
-          missing: expect.arrayContaining([
+          critical: expect.arrayContaining([
             expect.objectContaining({ missingR2: true, missingDb: true }),
           ]),
         }),
@@ -106,11 +112,29 @@ describe('GET /api/cron/stripe-reconcile', () => {
     )
   })
 
+  it('treats missing DB as expectedNoEmail when no email is available', async () => {
+    const noEmailSession = {
+      id: 'cs_test_2',
+      payment_status: 'paid',
+      metadata: { reportId: 'report-xyz' },
+      customer_details: null,
+    }
+    mockSessions([noEmailSession])
+    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockFindUnique.mockResolvedValue(null)
+
+    const res = await GET(makeRequest())
+    const json = await res.json()
+    expect(json.critical).toBe(0)
+    expect(json.expectedNoEmail).toBe(1)
+    expect(mockNotifySlack).not.toHaveBeenCalled()
+  })
+
   it('does not flag unpaid sessions', async () => {
     mockSessions([{ ...PAID_SESSION, payment_status: 'unpaid' }])
     const res = await GET(makeRequest())
     const json = await res.json()
     expect(json.sessionsChecked).toBe(0)
-    expect(json.missing).toBe(0)
+    expect(json.critical).toBe(0)
   })
 })

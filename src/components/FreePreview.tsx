@@ -1,11 +1,11 @@
 'use client'
 import { useState } from 'react'
-import type { Candidate } from '@/lib/types'
+import type { PreviewCandidate } from '@/lib/types'
 import { CandidateRow } from './CandidateRow'
 
 interface FreePreviewProps {
   summary: string
-  candidates: Candidate[]
+  candidates: PreviewCandidate[]
   totalCount: number
   onUnlock: (email: string | null) => void
   unlocking: boolean

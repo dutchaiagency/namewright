@@ -170,9 +170,9 @@ export function IntakeForm() {
 
         if (data.status === 'completed') {
           eventSource.close()
-          sessionStorage.setItem('report_summary', data.summary)
-          sessionStorage.setItem('report_preview', JSON.stringify(data.preview))
-          sessionStorage.setItem('report_total_count', String(data.totalCount))
+          sessionStorage.setItem(`report_summary_${reportId}`, data.summary)
+          sessionStorage.setItem(`report_preview_${reportId}`, JSON.stringify(data.preview))
+          sessionStorage.setItem(`report_total_count_${reportId}`, String(data.totalCount))
           router.push(`/preview?report_id=${reportId}`)
         } else if (data.status === 'failed') {
           eventSource.close()

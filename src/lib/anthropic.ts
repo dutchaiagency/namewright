@@ -2032,14 +2032,44 @@ export async function generateReport(
     },
   }))
 
+  // Compute provider-confidence summary before synthesis so we can attach
+  // a caveat when sources were degraded. DNS-only checks (rdap=null,
+  // registrar=null) are weak — we warn when >50% of checks fall into this.
+  const signaUnavailable = !process.env.SIGNA_API_KEY || trademarkResult.status === 'rejected'
+  let dnsOnlyChecks = 0
+  let totalDomainChecks = 0
+  for (const availability of domainMap.values()) {
+    if (!availability.tldSignals) continue
+    for (const sig of Object.values(availability.tldSignals)) {
+      totalDomainChecks++
+      if (sig.rdap === null && sig.registrar === null) dnsOnlyChecks++
+    }
+  }
+  const domainConfidenceLow = totalDomainChecks > 0 && dnsOnlyChecks / totalDomainChecks > 0.5
+
   try {
-    return await synthesiseReport(reqWithTlds, verified, {
+    const report = await synthesiseReport(reqWithTlds, verified, {
       requestId,
       niceClassConfidence: niceClassResult.confidence,
       rejectedCandidates: filteredCandidates,
       candidateNames: userCandidateNames.length > 0 ? userCandidateNames : undefined,
       avoidNames: req.avoidNames,
     })
+
+    report.schemaVersion = 2
+
+    const caveats: string[] = []
+    if (signaUnavailable) caveats.push('Trademark screening was unavailable for this run.')
+    if (domainConfidenceLow)
+      caveats.push(
+        'Most domain checks relied on DNS-only signals; registry and registrar sources were unavailable.'
+      )
+    report.providerCaveat =
+      caveats.length > 0
+        ? `Some data sources were unavailable during this run — readiness signals may be lower-confidence. ${caveats.join(' ')} Verify shortlisted names directly before committing.`
+        : null
+
+    return report
   } catch (err) {
     throw tagStage('synthesise-report', err)
   }

@@ -476,6 +476,26 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
         )
       })()}
 
+      {report.providerCaveat && (
+        <section
+          className="mb-10 reveal-item"
+          style={{
+            animationDelay: `${(report.topPicks.length + report.candidates.length + 0.5) * 100}ms`,
+          }}
+        >
+          <aside
+            className="border-l-4 px-4 py-3 text-sm leading-relaxed"
+            style={{
+              borderLeftColor: '#9ca3af',
+              backgroundColor: '#f3f4f6',
+              color: '#374151',
+            }}
+          >
+            {report.providerCaveat}
+          </aside>
+        </section>
+      )}
+
       {report.tightNamespaceNote && (
         <section
           className="mb-10 reveal-item"

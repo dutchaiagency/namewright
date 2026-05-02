@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { randomUUID } from 'crypto'
+import { randomUUID, createHash } from 'crypto'
 import type Stripe from 'stripe'
 import stripe from '@/lib/stripe'
 import { getReport } from '@/lib/r2'
@@ -15,7 +15,10 @@ import { validateEnv } from '@/lib/env'
 //   - Header `Authorization: Bearer $CRON_SECRET`
 
 const LOOKBACK_SECONDS = 24 * 60 * 60
-const MAX_SESSIONS = 100
+// Hard cap per pagination pass. If reached, a warning is logged and the Slack
+// alert includes a truncation notice so operators know to run a manual backfill.
+const PAGE_SIZE = 100
+const MAX_SESSIONS = 500
 
 function authorized(req: Request): boolean {
   const secret = process.env.CRON_SECRET
@@ -23,6 +26,39 @@ function authorized(req: Request): boolean {
   const auth = req.headers.get('authorization') ?? ''
   const fromHeader = auth.replace(/^Bearer\s+/i, '')
   return fromHeader === secret
+}
+
+// Hash email for Slack alerts — enough to correlate across messages without
+// storing the plaintext address in the Slack channel.
+function hashEmail(email: string): string {
+  return createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 12)
+}
+
+async function listPaidSessions(
+  since: number
+): Promise<{ sessions: Stripe.Checkout.Session[]; truncated: boolean }> {
+  const sessions: Stripe.Checkout.Session[] = []
+  let startingAfter: string | undefined
+  let truncated = false
+
+  while (sessions.length < MAX_SESSIONS) {
+    const page = await stripe().checkout.sessions.list({
+      limit: PAGE_SIZE,
+      created: { gte: since },
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    })
+
+    sessions.push(...page.data)
+
+    if (!page.has_more) break
+    if (sessions.length >= MAX_SESSIONS) {
+      truncated = true
+      break
+    }
+    startingAfter = page.data[page.data.length - 1]?.id
+  }
+
+  return { sessions, truncated }
 }
 
 export async function GET(req: Request) {
@@ -42,12 +78,15 @@ export async function GET(req: Request) {
   const since = Math.floor(Date.now() / 1000) - LOOKBACK_SECONDS
 
   let sessions: Stripe.Checkout.Session[] = []
+  let truncated = false
   try {
-    const page = await stripe().checkout.sessions.list({
-      limit: MAX_SESSIONS,
-      created: { gte: since },
-    })
-    sessions = page.data
+    ;({ sessions, truncated } = await listPaidSessions(since))
+    if (truncated) {
+      log.warn(
+        { sessionCount: sessions.length, maxSessions: MAX_SESSIONS },
+        'reconciliation session cap reached — some sessions may not have been checked'
+      )
+    }
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err)
     log.error({ err: errMsg }, 'Stripe sessions.list failed')
@@ -71,14 +110,22 @@ export async function GET(req: Request) {
   const missing: Array<{
     sessionId: string
     reportId: string
-    reportEmail: string | null
+    // Hashed for PII reduction in Slack. Use Stripe dashboard with sessionId
+    // to retrieve the plaintext email if needed.
+    emailHash: string | null
     missingR2: boolean
+    // missingDb is expected (not critical) when no email was available for DB
+    // mapping. Flag it separately so alerts don't page on expected no-email cases.
     missingDb: boolean
+    noEmailAvailable: boolean
   }> = []
 
   for (const s of paid) {
     const reportId = s.metadata!.reportId as string
     const reportEmail = (s.metadata?.reportEmail as string) || null
+    // Mirror the webhook's fallback logic: customer_details.email is the
+    // Stripe-collected address, used when the buyer skipped the opt-in field.
+    const mappingEmail = reportEmail || s.customer_details?.email || null
 
     let report: Awaited<ReturnType<typeof getReport>>
     let dbRecord: { id: string } | null
@@ -97,33 +144,52 @@ export async function GET(req: Request) {
     }
 
     const missingR2 = !report
+    // missingDb is only unexpected when an email was available — without any
+    // email the webhook can't create a User, so no DB record is expected.
     const missingDb = !dbRecord
 
     if (missingR2 || missingDb) {
-      missing.push({ sessionId: s.id, reportId, reportEmail, missingR2, missingDb })
+      missing.push({
+        sessionId: s.id,
+        reportId,
+        emailHash: mappingEmail ? hashEmail(mappingEmail) : null,
+        missingR2,
+        missingDb,
+        noEmailAvailable: !mappingEmail,
+      })
     }
   }
+
+  // Split gaps by severity:
+  //   critical — R2 missing (report lost) or DB missing when email existed (recovery broken)
+  //   expected — DB missing but no email was available (no DB record is by design)
+  const critical = missing.filter((m) => m.missingR2 || (m.missingDb && !m.noEmailAvailable))
+  const expected = missing.filter((m) => !m.missingR2 && m.missingDb && m.noEmailAvailable)
 
   const durationMs = Date.now() - startedAt
   log.info(
     {
       event: 'cron_reconcile',
       sessionsChecked: paid.length,
-      missing: missing.length,
+      critical: critical.length,
+      expected: expected.length,
+      truncated,
       durationMs,
     },
     'stripe reconciliation completed'
   )
 
-  if (missing.length > 0) {
-    // Sessions may have gaps because: (a) Inngest pipeline failed (missing R2),
-    // (b) webhook was never delivered or failed (missing DB), or (c) both.
-    // Surface each type separately so on-call knows which system to investigate.
+  if (critical.length > 0 || truncated) {
     try {
       await notifySlack({
         severity: 'critical',
-        title: `Stripe reconciliation: ${missing.length} paid session(s) with gaps`,
-        details: { missing: missing.slice(0, 10), totalMissing: missing.length },
+        title: `Stripe reconciliation: ${critical.length} critical gap(s)${truncated ? ' (results truncated)' : ''}`,
+        details: {
+          critical: critical.slice(0, 10),
+          totalCritical: critical.length,
+          expectedNoEmail: expected.length,
+          truncated,
+        },
         requestId,
       })
     } catch (slackErr) {
@@ -136,7 +202,9 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     sessionsChecked: paid.length,
-    missing: missing.length,
+    critical: critical.length,
+    expectedNoEmail: expected.length,
+    truncated,
     durationMs,
   })
 }

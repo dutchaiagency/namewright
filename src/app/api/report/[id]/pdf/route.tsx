@@ -6,8 +6,14 @@ import { getReport, getReportPdf, saveReportPdf } from '@/lib/r2'
 import { ReportPdfDocument } from '@/components/ReportPdfDocument'
 import logger from '@/lib/logger'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: reportId } = await params
+
+  if (!UUID_RE.test(reportId)) {
+    return NextResponse.json({ error: 'Invalid report ID' }, { status: 400 })
+  }
 
   const cookieStore = await cookies()
   const session = await verifySession(cookieStore.get('session')?.value ?? '')

@@ -60,7 +60,7 @@ export default async function ResultsPage({ searchParams }: Props) {
           </span>
         </div>
         <span className="mono text-[11px] ink-softer">
-          {report.candidates.length} candidates · trademark research included
+          {report.candidates.length} candidates · preliminary screening included
         </span>
       </header>
       <FullReport report={report} reportId={reportId} />

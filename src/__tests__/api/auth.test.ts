@@ -143,7 +143,7 @@ describe('GET /api/auth', () => {
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 
-  it('redirects to / when Stripe retrieve throws', async () => {
+  it('redirects to payment recovery page when Stripe retrieve throws', async () => {
     ;(stripe as jest.Mock).mockReturnValue({
       checkout: {
         sessions: {
@@ -156,7 +156,9 @@ describe('GET /api/auth', () => {
       makeRequest({ session_id: 'cs_test_abc', report_id: 'report-123', nonce: 'nonce-xyz' })
     )
     expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toBe('http://localhost:3000/')
+    expect(res.headers.get('location')).toBe(
+      'http://localhost:3000/payment/recovery?report_id=report-123&reason=stripe-retrieve-failed'
+    )
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 })

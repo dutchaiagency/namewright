@@ -18,16 +18,26 @@ const REQUIRED_ENV_VARS = [
   'SESSION_SECRET',
   'NEXT_PUBLIC_APP_URL',
   'DATABASE_URL',
+  'R2_ACCESS_KEY_ID',
+  'R2_SECRET_ACCESS_KEY',
   'R2_BUCKET_NAME',
 ] as const
 
 const OPTIONAL_ENV_VARS = [
+  // R2 endpoint: exactly one of R2_ACCOUNT_ID (Cloudflare R2) or R2_ENDPOINT_URL (local/Minio) is required.
+  'R2_ACCOUNT_ID',
+  'R2_ENDPOINT_URL',
   'SIGNA_API_KEY',
   'WHOISJSON_API_KEY',
   'LAUNCHDARKLY_SDK_KEY',
   'EUIPO_CLIENT_ID',
   'EUIPO_CLIENT_SECRET',
   'SENTRY_DSN',
+  // Required for the /api/cron/stripe-reconcile endpoint. Missing in prod
+  // means the reconciliation cron cannot authenticate and will 401 on every run.
+  'CRON_SECRET',
+  // Required for on-call alerting. Silent no-op when missing — recommended
+  // for beta so paid-access failures surface to operators.
   'SLACK_ALERT_WEBHOOK_URL',
   'RESEND_API_KEY',
 ] as const
