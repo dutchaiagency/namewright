@@ -1,4 +1,10 @@
-import { validateAuthEnv, validateCheckoutEnv, validateEnv, validateGenerationEnv } from '@/lib/env'
+import {
+  validateAuthEnv,
+  validateCheckoutEnv,
+  validateEnv,
+  validateGenerationEnv,
+  validateProductionOpsEnv,
+} from '@/lib/env'
 
 const BASE_ENV: Record<string, string> = {
   ANTHROPIC_API_KEY: 'sk-test',
@@ -117,5 +123,79 @@ describe('validateAuthEnv', () => {
     withEnv({ DATABASE_URL: undefined }, () => {
       expect(() => validateAuthEnv()).toThrow(/DATABASE_URL/)
     })
+  })
+})
+
+const PROD_OPS_BASE: Record<string, string> = {
+  CRON_SECRET: 'cron-secret',
+  TURNSTILE_SECRET_KEY: 'turnstile-secret',
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'turnstile-site',
+  INNGEST_SIGNING_KEY: 'signkey-test',
+}
+
+describe('validateProductionOpsEnv', () => {
+  it('no-ops when NODE_ENV is not production', () => {
+    withEnv(
+      {
+        NODE_ENV: 'test',
+        CRON_SECRET: undefined,
+        TURNSTILE_SECRET_KEY: undefined,
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined,
+        INNGEST_SIGNING_KEY: undefined,
+      },
+      () => {
+        expect(() => validateProductionOpsEnv()).not.toThrow()
+      }
+    )
+  })
+
+  it.each([
+    ['CRON_SECRET', { CRON_SECRET: undefined }],
+    ['TURNSTILE_SECRET_KEY', { TURNSTILE_SECRET_KEY: undefined }],
+    ['NEXT_PUBLIC_TURNSTILE_SITE_KEY', { NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined }],
+    ['INNGEST_SIGNING_KEY', { INNGEST_SIGNING_KEY: undefined }],
+  ] as const)('throws when enforced production and %s is missing', (_label, unset) => {
+    withEnv(
+      { NODE_ENV: 'production', VERCEL_ENV: 'production', ...PROD_OPS_BASE, ...unset },
+      () => {
+        expect(() => validateProductionOpsEnv()).toThrow(new RegExp(Object.keys(unset)[0]))
+      }
+    )
+  })
+
+  it('passes in enforced production when all prod ops vars are set', () => {
+    withEnv({ NODE_ENV: 'production', VERCEL_ENV: 'production', ...PROD_OPS_BASE }, () => {
+      expect(() => validateProductionOpsEnv()).not.toThrow()
+    })
+  })
+
+  it('no-ops on Vercel preview even when NODE_ENV is production and vars are unset', () => {
+    withEnv(
+      {
+        NODE_ENV: 'production',
+        VERCEL_ENV: 'preview',
+        CRON_SECRET: undefined,
+        TURNSTILE_SECRET_KEY: undefined,
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined,
+        INNGEST_SIGNING_KEY: undefined,
+      },
+      () => {
+        expect(() => validateProductionOpsEnv()).not.toThrow()
+      }
+    )
+  })
+
+  it('throws when NODE_ENV is production, VERCEL_ENV unset, and a prod ops var is missing', () => {
+    withEnv(
+      {
+        NODE_ENV: 'production',
+        VERCEL_ENV: undefined,
+        ...PROD_OPS_BASE,
+        INNGEST_SIGNING_KEY: undefined,
+      },
+      () => {
+        expect(() => validateProductionOpsEnv()).toThrow(/INNGEST_SIGNING_KEY/)
+      }
+    )
   })
 })

@@ -132,12 +132,17 @@ R2_ACCOUNT_ID
 R2_ACCESS_KEY_ID
 R2_SECRET_ACCESS_KEY
 R2_BUCKET_NAME
+CRON_SECRET
+TURNSTILE_SECRET_KEY
+NEXT_PUBLIC_TURNSTILE_SITE_KEY
 INNGEST_SIGNING_KEY
 ```
 
 `SESSION_SECRET` must be ≥32 chars. `NEXT_PUBLIC_APP_URL` must be the production URL (no trailing slash, no `localhost`). `DATABASE_URL` should be the Postgres URL from §0.1 — if the Marketplace integration injected it, confirm the value isn't pointing at a preview/branch DB.
 
-Optional integrations (`SIGNA_API_KEY`, `WHOISJSON_API_KEY`, `LAUNCHDARKLY_SDK_KEY`, EUIPO/IPAU pairs, `SENTRY_DSN`, `SLACK_ALERT_WEBHOOK_URL`, `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `CRON_SECRET`, `R2_ENDPOINT_URL`) — set whichever the deploy depends on; each gracefully no-ops when unset. `R2_ENDPOINT_URL` is for non-Cloudflare S3-compatible stores or local Minio — leave unset for production R2.
+`CRON_SECRET`, `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, and `INNGEST_SIGNING_KEY` are required for **Vercel Production** (and other enforced production runtimes): cron auth, Turnstile on `/api/generate`, Inngest signing on `/api/inngest`. `validateProductionOpsEnv` in `src/lib/env.ts` fails `/api/inngest` with `503` when any are missing on those deploys; **Vercel preview** skips this gate (`NODE_ENV=production` but `VERCEL_ENV=preview`). Use `/api/health/deep` (Bearer `CRON_SECRET`) to see `env.missingProdOps` and `slackAlertingConfigured`.
+
+Optional integrations (`SIGNA_API_KEY`, `WHOISJSON_API_KEY`, `LAUNCHDARKLY_SDK_KEY`, EUIPO/IPAU pairs, `SENTRY_DSN`, `SLACK_ALERT_WEBHOOK_URL`, `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `R2_ENDPOINT_URL`) — set whichever the deploy depends on; each gracefully no-ops when unset. `R2_ENDPOINT_URL` is for non-Cloudflare S3-compatible stores or local Minio — leave unset for production R2.
 
 `DEV_MOCK_PIPELINE` and `INNGEST_DEV` must **not** be present in Production scope. See §5.
 

@@ -74,3 +74,33 @@ export function validateEnv(): void {
   ])
   assertR2()
 }
+
+/** Production-only operational vars (cron, Turnstile, Inngest signing). Shared with deep health. */
+export const PRODUCTION_OPS_ENV_VARS = [
+  'CRON_SECRET',
+  'TURNSTILE_SECRET_KEY',
+  'NEXT_PUBLIC_TURNSTILE_SITE_KEY',
+  'INNGEST_SIGNING_KEY',
+] as const
+
+/**
+ * True when prod-ops vars must be present: `NODE_ENV === 'production'` and not a Vercel
+ * preview/dev deploy (those also set `NODE_ENV=production` but `VERCEL_ENV=preview|development`).
+ * Self-hosted / `next start` (no `VERCEL_ENV`) still enforces.
+ */
+export function shouldEnforceProductionOpsEnv(): boolean {
+  if (process.env.NODE_ENV !== 'production') return false
+  const vercelEnv = process.env.VERCEL_ENV
+  if (vercelEnv === 'preview' || vercelEnv === 'development') return false
+  return true
+}
+
+/**
+ * Validates operational/security env that must be present in enforced production contexts.
+ * No-op when `shouldEnforceProductionOpsEnv()` is false (dev, test, Vercel preview).
+ * Used by `/api/inngest` (fail-fast) and `/api/health/deep` degradation logic.
+ */
+export function validateProductionOpsEnv(): void {
+  if (!shouldEnforceProductionOpsEnv()) return
+  assertPresent(PRODUCTION_OPS_ENV_VARS)
+}

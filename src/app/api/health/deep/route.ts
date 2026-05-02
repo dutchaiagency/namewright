@@ -3,6 +3,7 @@ import { kv } from '@vercel/kv'
 import { prisma } from '@/lib/db'
 import { pingR2 } from '@/lib/r2'
 import logger from '@/lib/logger'
+import { PRODUCTION_OPS_ENV_VARS, shouldEnforceProductionOpsEnv } from '@/lib/env'
 
 // Detailed dependency health. Requires CRON_SECRET Bearer token so dependency
 // status and env-var names are not exposed to unauthenticated callers.
@@ -30,7 +31,6 @@ const OPTIONAL_ENV_VARS = [
   'EUIPO_CLIENT_ID',
   'EUIPO_CLIENT_SECRET',
   'SENTRY_DSN',
-  'CRON_SECRET',
   'SLACK_ALERT_WEBHOOK_URL',
   'RESEND_API_KEY',
 ] as const
@@ -74,10 +74,15 @@ async function pingDb(): Promise<{ ok: true; latencyMs: number } | { ok: false; 
   }
 }
 
-function envSummary(): { required: Record<string, boolean>; optional: Record<string, boolean> } {
+function envSummary(): {
+  required: Record<string, boolean>
+  optional: Record<string, boolean>
+  prodOps: Record<string, boolean>
+} {
   const required = Object.fromEntries(REQUIRED_ENV_VARS.map((k) => [k, !!process.env[k]]))
   const optional = Object.fromEntries(OPTIONAL_ENV_VARS.map((k) => [k, !!process.env[k]]))
-  return { required, optional }
+  const prodOps = Object.fromEntries(PRODUCTION_OPS_ENV_VARS.map((k) => [k, !!process.env[k]]))
+  return { required, optional, prodOps }
 }
 
 export async function GET(request: Request) {
@@ -92,14 +97,21 @@ export async function GET(request: Request) {
   const missingRequired = Object.entries(env.required)
     .filter(([, present]) => !present)
     .map(([k]) => k)
+  const missingProdOps = Object.entries(env.prodOps)
+    .filter(([, present]) => !present)
+    .map(([k]) => k)
+  const prodOpsDegraded = shouldEnforceProductionOpsEnv() && missingProdOps.length > 0
 
-  const allOk = kvResult.ok && dbResult.ok && r2Result.ok
+  const allOk = kvResult.ok && dbResult.ok && r2Result.ok && !prodOpsDegraded
   const status = allOk ? 'ok' : 'degraded'
   const httpStatus = allOk ? 200 : 503
 
   if (!kvResult.ok) logger.warn({ kvError: kvResult.error }, 'health check: KV ping failed')
   if (!dbResult.ok) logger.warn({ dbError: dbResult.error }, 'health check: DB ping failed')
   if (!r2Result.ok) logger.warn({ r2Error: r2Result.error }, 'health check: R2 ping failed')
+  if (prodOpsDegraded) {
+    logger.warn({ missingProdOps }, 'health check: production ops env vars missing')
+  }
 
   const optionalEnabled = Object.entries(env.optional)
     .filter(([, present]) => present)
@@ -112,7 +124,8 @@ export async function GET(request: Request) {
       kv: kvResult,
       db: dbResult,
       r2: r2Result,
-      env: { missingRequired },
+      env: { missingRequired, missingProdOps },
+      slackAlertingConfigured: Boolean(process.env.SLACK_ALERT_WEBHOOK_URL),
       timestamp: new Date().toISOString(),
     },
     { status: httpStatus }

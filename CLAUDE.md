@@ -119,12 +119,15 @@ See `README.md` ("Product positioning") and `docs/PRD.md` for the full v2 framin
 - `SENTRY_DSN` — error tracking
 - `SLACK_ALERT_WEBHOOK_URL` — on-call alerts for webhook sig failures, KV save failures, Anthropic credit exhaustion, EUIPO token failures
 - `RESEND_API_KEY`, `RESEND_FROM_ADDRESS` — email-me-a-copy at paywall
-- `CRON_SECRET` — Bearer token for `/api/cron/stripe-reconcile`
+
+**Production ops** (`validateProductionOpsEnv` / `shouldEnforceProductionOpsEnv` in `src/lib/env.ts`; enforced when `NODE_ENV === 'production'` **and** `VERCEL_ENV` is not `preview` or `development` — Vercel previews use `NODE_ENV=production` but skip this gate):
+
+- `CRON_SECRET`, `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `INNGEST_SIGNING_KEY` — required when enforced (Vercel Production, or non-Vercel `next start` with `NODE_ENV=production`). `/api/inngest` returns `503` with `{ "error": "production_ops_env_missing" }` if any are absent. `/api/health/deep` (Bearer `CRON_SECRET`) lists gaps in `env.missingProdOps` and degrades only under the same enforcement rule; `slackAlertingConfigured` reflects `SLACK_ALERT_WEBHOOK_URL` (informational only).
 
 **Inngest:**
 
 - `INNGEST_DEV=1` — required in `.env.local` for the local Inngest dev server to register the app. Without it, the SDK boots in cloud mode and `PUT /api/inngest` 500s with "no signing key found".
-- `INNGEST_SIGNING_KEY` — production-only, from the Inngest dashboard.
+- `INNGEST_SIGNING_KEY` — production-only, from the Inngest dashboard (also enforced by `validateProductionOpsEnv`).
 
 **Dev-only flags** (refused in production even if set):
 

@@ -429,6 +429,12 @@ vercel env ls production | grep INNGEST_SIGNING_KEY
 If absent or stale, copy from Inngest dashboard and `vercel env add`,
 then `vercel --prod`.
 
+If `/api/inngest` returns **503** with body `{"error":"production_ops_env_missing"}`,
+one of the production ops vars is unset (`CRON_SECRET`, `TURNSTILE_SECRET_KEY`,
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `INNGEST_SIGNING_KEY`) on **enforced** deploys
+(Vercel Production or non-Vercel production — **not** Vercel preview, where this gate is skipped).
+Authenticated `/api/health/deep` lists the gaps in `env.missingProdOps`.
+
 ### 12.4 Harmless startup noise
 
 On boot, the Inngest SDK probes a few framework conventions (`/x/inngest`,
