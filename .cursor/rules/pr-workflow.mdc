@@ -1,0 +1,25 @@
+---
+description: Always use branch-based workflow for code changes
+alwaysApply: true
+---
+
+# Branch-Based Workflow
+
+For any code change:
+
+1. **Before making any code changes**, check the current Git branch (e.g. `git branch --show-current`).
+2. If the current branch is `main`, `master`, `develop`, or `release/*` (or any protected branch), **create a new feature branch first** — do not commit directly on those branches.
+3. Use branch names like:
+   - `feat/<short-description>`
+   - `fix/<short-description>`
+   - `refactor/<short-description>`
+   - `chore/<short-description>`
+4. Keep changes focused and minimal.
+5. Do not commit or open a Pull Request unless explicitly asked.
+6. **Do not `git push`** (including pushing the current branch or setting upstream) **unless the user explicitly asks** to push.
+7. Before finishing, summarise:
+   - branch name
+   - files changed
+   - purpose of the change
+   - checks run
+   - risks or follow-ups
