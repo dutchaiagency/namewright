@@ -157,20 +157,31 @@ export async function POST(req: Request) {
 
         const existingReport = await prisma.reportRecord.findUnique({ where: { id: reportId } })
         if (existingReport?.userId && existingReport.userId !== user.id) {
-          log.error(
-            { reportId, existingUserId: existingReport.userId, newUserId: user.id },
-            'CRITICAL: ReportRecord ownership conflict on webhook retry'
-          )
-          await notifySlack({
-            severity: 'critical',
-            title: 'Report ownership conflict on webhook retry',
-            details: {
+          // Authenticated app ownership wins over Stripe billing email. The signed-in
+          // buyer was mapped synchronously in /api/auth; the Stripe email here is
+          // billing/recovery metadata only. Record payment fields, leave userId alone.
+          await prisma.reportRecord.update({
+            where: { id: reportId },
+            data: {
+              status: finalStatus,
+              stripeSessionId: session.id,
+              customerEmail: mappingEmail.toLowerCase(),
+              amountPaidCents: session.amount_total ?? null,
+              currency: session.currency ?? null,
+              paidAt: new Date(),
+            },
+          })
+
+          log.warn(
+            {
               reportId,
               existingUserId: existingReport.userId,
-              newUserId: user.id,
+              stripeDerivedUserId: user.id,
+              mappingEmail: mappingEmail.toLowerCase(),
+              event: 'ownership_divergence_preserved',
             },
-            requestId,
-          })
+            'Stripe billing email resolved to a different user than authenticated owner; preserved existing owner'
+          )
         } else {
           await prisma.reportRecord.upsert({
             where: { id: reportId },

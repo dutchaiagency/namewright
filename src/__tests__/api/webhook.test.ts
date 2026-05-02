@@ -17,6 +17,9 @@ jest.mock('@/lib/db', () => ({
     },
     reportRecord: {
       findUnique: jest.fn().mockResolvedValue(null),
+      update: jest
+        .fn()
+        .mockResolvedValue({ id: 'report-abc', userId: 'user-test', createdAt: new Date() }),
       upsert: jest
         .fn()
         .mockResolvedValue({ id: 'report-abc', userId: 'user-test', createdAt: new Date() }),
@@ -42,7 +45,7 @@ import { notifySlack } from '@/lib/alerts'
 
 const mockPrisma = prisma as {
   user: { upsert: jest.Mock }
-  reportRecord: { findUnique: jest.Mock; upsert: jest.Mock }
+  reportRecord: { findUnique: jest.Mock; update: jest.Mock; upsert: jest.Mock }
 }
 const mockNotifySlack = notifySlack as jest.Mock
 
@@ -147,6 +150,11 @@ describe('POST /api/webhook — DB idempotency', () => {
     jest.clearAllMocks()
     mockPrisma.user.upsert.mockResolvedValue({ id: 'user-test', email: 'buyer@example.com' })
     mockPrisma.reportRecord.findUnique.mockResolvedValue(null)
+    mockPrisma.reportRecord.update.mockResolvedValue({
+      id: 'report-abc',
+      userId: 'user-test',
+      createdAt: new Date(),
+    })
     mockPrisma.reportRecord.upsert.mockResolvedValue({
       id: 'report-abc',
       userId: 'user-test',
@@ -182,22 +190,37 @@ describe('POST /api/webhook — DB idempotency', () => {
     )
   })
 
-  it('alerts Slack without overwriting when the ReportRecord belongs to a different user', async () => {
+  it('preserves existing owner and writes payment metadata only when Stripe email resolves to a different user', async () => {
     mockPrisma.reportRecord.findUnique.mockResolvedValue({
       id: 'report-abc',
-      userId: 'other-user',
+      userId: 'auth-user',
       createdAt: new Date(),
     })
     mockConstructEvent(makeEmailEvent())
     const res = await POST(makeRequest())
     expect(res.status).toBe(200)
-    expect(mockPrisma.reportRecord.upsert).not.toHaveBeenCalled()
-    expect(mockNotifySlack).toHaveBeenCalledWith(
+
+    expect(mockPrisma.reportRecord.update).toHaveBeenCalledWith({
+      where: { id: 'report-abc' },
+      data: expect.objectContaining({
+        status: expect.stringMatching(/PAID|EMAIL_SENT/),
+        stripeSessionId: 'cs_test_abc',
+        customerEmail: 'buyer@example.com',
+        amountPaidCents: 1900,
+        currency: 'usd',
+        paidAt: expect.any(Date),
+      }),
+    })
+    expect(mockPrisma.reportRecord.update.mock.calls[0][0].data).not.toHaveProperty('userId')
+
+    expect(mockNotifySlack).not.toHaveBeenCalledWith(
       expect.objectContaining({
         severity: 'critical',
-        title: expect.stringContaining('ownership conflict'),
+        title: expect.stringContaining('conflict'),
       })
     )
+
+    expect(mockPrisma.reportRecord.upsert).not.toHaveBeenCalled()
   })
 
   it('upserts normally when the ReportRecord exists but userId is null (unowned record)', async () => {
