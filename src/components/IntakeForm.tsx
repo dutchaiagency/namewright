@@ -121,14 +121,14 @@ export function IntakeForm() {
     if (!loading) return
     const stepTimings = [0, 8000, 18000, 28000]
     const stepTimers = stepTimings.map((delay, i) => setTimeout(() => setLoadingStep(i), delay))
-    // Rotate tips every ~12 seconds, offset from step changes
-    const tipTimings = [0, 12000, 24000]
-    const tipTimers = tipTimings.map((delay, i) =>
-      setTimeout(() => setLoadingTipIndex(i % LOADING_TIPS.length), delay)
+    // Rotate tips every 12 seconds for the full duration of loading (not just the first 24s)
+    const tipInterval = setInterval(
+      () => setLoadingTipIndex((prev) => (prev + 1) % LOADING_TIPS.length),
+      12000
     )
     return () => {
       stepTimers.forEach(clearTimeout)
-      tipTimers.forEach(clearTimeout)
+      clearInterval(tipInterval)
     }
   }, [loading])
 
