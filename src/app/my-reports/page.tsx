@@ -16,7 +16,7 @@ export default async function MyReportsPage() {
 
   const payload = await verifySession(token)
 
-  if (!payload || !payload.userId) {
+  if (!payload || payload.kind !== 'user') {
     redirect('/')
   }
 

@@ -4,13 +4,18 @@ jest.mock('@/lib/stripe', () => ({
 }))
 jest.mock('@/lib/env', () => ({
   validateEnv: jest.fn(),
+  validateCheckoutEnv: jest.fn(),
 }))
 jest.mock('@/lib/kv', () => ({
   setAuthNonce: jest.fn(),
 }))
+jest.mock('@/lib/r2', () => ({
+  getReport: jest.fn(),
+}))
 
 import stripe from '@/lib/stripe'
 import { setAuthNonce } from '@/lib/kv'
+import { getReport } from '@/lib/r2'
 import { POST } from '@/app/api/checkout/route'
 
 process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000'
@@ -26,9 +31,12 @@ function mockStripeCreate(resolvedValue: object) {
   })
 }
 
+const STUB_REPORT = { summary: 'stub', candidates: [], topPicks: [], recommendation: '' }
+
 describe('POST /api/checkout', () => {
   beforeEach(() => {
     ;(setAuthNonce as jest.Mock).mockReset().mockResolvedValue(undefined)
+    ;(getReport as jest.Mock).mockReset().mockResolvedValue(STUB_REPORT)
   })
 
   it('creates a Stripe session and returns the URL', async () => {
@@ -146,6 +154,20 @@ describe('POST /api/checkout', () => {
     const res = await POST(req)
     expect(res.status).toBe(502)
     expect(setAuthNonce).not.toHaveBeenCalled()
+  })
+
+  it('returns 404 when the report does not exist in R2', async () => {
+    ;(getReport as jest.Mock).mockResolvedValue(null)
+
+    const req = new Request('http://localhost/api/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reportId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' }),
+    })
+    const res = await POST(req)
+    expect(res.status).toBe(404)
+    const json = await res.json()
+    expect(json.error).toMatch(/not found/i)
   })
 
   it('returns 502 when Stripe throws', async () => {

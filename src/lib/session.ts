@@ -9,14 +9,8 @@ function getSecret(): Uint8Array {
   return new TextEncoder().encode(secret)
 }
 
-export async function signSession(
-  reportId: string,
-  paid: boolean,
-  userId?: string
-): Promise<string> {
-  const payload: Partial<SessionPayload> = { reportId, paid }
-  if (userId) payload.userId = userId
-  return new SignJWT(payload as Record<string, unknown>)
+export async function signSession(reportId: string): Promise<string> {
+  return new SignJWT({ kind: 'single_report', reportId } as Record<string, unknown>)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('7d')
@@ -24,7 +18,7 @@ export async function signSession(
 }
 
 export async function signUserSession(userId: string): Promise<string> {
-  return new SignJWT({ userId, paid: true })
+  return new SignJWT({ kind: 'user', userId } as Record<string, unknown>)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('30d')
@@ -34,15 +28,21 @@ export async function signUserSession(userId: string): Promise<string> {
 export async function verifySession(token: string): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret())
-    if (
-      (typeof payload.reportId !== 'string' && typeof payload.userId !== 'string') ||
-      typeof payload.paid !== 'boolean' ||
-      typeof payload.iat !== 'number' ||
-      typeof payload.exp !== 'number'
-    ) {
+    if (typeof payload.iat !== 'number' || typeof payload.exp !== 'number') {
       return null
     }
-    return payload as unknown as SessionPayload
+    if (payload.kind === 'single_report' && typeof payload.reportId === 'string') {
+      return {
+        kind: 'single_report',
+        reportId: payload.reportId,
+        iat: payload.iat,
+        exp: payload.exp,
+      }
+    }
+    if (payload.kind === 'user' && typeof payload.userId === 'string') {
+      return { kind: 'user', userId: payload.userId, iat: payload.iat, exp: payload.exp }
+    }
+    return null
   } catch {
     return null
   }

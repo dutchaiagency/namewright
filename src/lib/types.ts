@@ -165,6 +165,7 @@ export interface GenerateRequest {
   nameType: 'company' | 'product'
   candidateNames?: string[]
   avoidNames?: string[]
+  turnstileToken?: string
 }
 
 // Sanitized teaser returned by /api/preview and stored in job-status KV.
@@ -213,13 +214,9 @@ export interface GenerateResponse {
   summary: string
 }
 
-export interface SessionPayload {
-  reportId?: string
-  userId?: string
-  paid: boolean
-  iat: number
-  exp: number
-}
+export type SessionPayload =
+  | { kind: 'single_report'; reportId: string; iat: number; exp: number }
+  | { kind: 'user'; userId: string; iat: number; exp: number }
 
 export type TrademarkRisk = 'low' | 'moderate' | 'high' | 'uncertain'
 

@@ -58,3 +58,19 @@ export async function setJobStatus(jobId: string, payload: JobStatusPayload): Pr
 export async function getJobStatus(jobId: string): Promise<JobStatusPayload | null> {
   return await kv.get<JobStatusPayload>(`job:${jobId}`)
 }
+
+const DEFAULT_DAILY_QUOTA = 20
+
+export async function checkAndIncrementDailyQuota(ip: string): Promise<boolean> {
+  const max = Number(process.env.GENERATE_DAILY_QUOTA ?? DEFAULT_DAILY_QUOTA)
+  const date = new Date().toISOString().slice(0, 10)
+  const key = `quota:generate:daily:${ip}:${date}`
+  const count = await kv.incr(key)
+  // Set TTL on low counts to tolerate the incr+expire race window: if the process
+  // dies between incr and expire on count=1 the key would persist forever. Extending
+  // to count<=2 means a second request will always re-apply the TTL.
+  if (count <= 2) {
+    await kv.expire(key, 86400)
+  }
+  return count <= max
+}

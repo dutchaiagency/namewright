@@ -15,6 +15,10 @@
     "start": "next start",
     "lint": "eslint",
     "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "ci": "npm run lint && npm run typecheck && npm run typecheck:test && npm test && npm run build",
+    "seed": "prisma db seed",
     "prepare": "husky",
     "postinstall": "prisma generate"
   },
@@ -22,6 +26,7 @@
     "@anthropic-ai/sdk": "^0.91.1",
     "@aws-sdk/client-s3": "^3.1037.0",
     "@launchdarkly/node-server-sdk": "^9.10.11",
+    "@marsidev/react-turnstile": "^1.5.1",
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "@react-pdf/renderer": "^4.5.1",
@@ -69,6 +74,7 @@
     "tailwindcss": "^4",
     "ts-jest": "^29.4.9",
     "ts-node": "^10.9.2",
+    "tsx": "^4.19.0",
     "typescript": "^5"
   },
   "prisma": {

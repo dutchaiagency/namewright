@@ -16,18 +16,18 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   const cookieStore = await cookies()
   const session = await verifySession(cookieStore.get('session')?.value ?? '')
-  if (!session || !session.paid) {
+  if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   // Auth gate mirrors /results: a userId cookie must own the report via
   // ReportRecord; a single-report cookie must match the requested reportId.
   let authorized = false
-  if (session.userId) {
+  if (session.kind === 'user') {
     const { prisma } = await import('@/lib/db')
     const record = await prisma.reportRecord.findUnique({ where: { id: reportId } })
     if (record && record.userId === session.userId) authorized = true
-  } else if (session.reportId === reportId) {
+  } else if (session.kind === 'single_report' && session.reportId === reportId) {
     authorized = true
   }
   if (!authorized) {

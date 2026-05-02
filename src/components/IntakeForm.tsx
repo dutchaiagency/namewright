@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { Turnstile } from '@marsidev/react-turnstile'
 import {
   SUPPORTED_TLDS,
   DEFAULT_TLDS,
@@ -43,6 +44,7 @@ const LOADING_TIPS = [
 // Never rendered or honored in production builds (NODE_ENV === 'production').
 // See src/lib/anthropic.ts `generateReport()` for the server-side production guard.
 const DEV_MODE = process.env.NODE_ENV === 'development'
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''
 const PIPELINE_MODE_KEY = 'nw_pipeline_mode' // 'mock' | 'real'
 type PipelineMode = 'mock' | 'real'
 
@@ -66,6 +68,7 @@ export function IntakeForm() {
   const [candidateNamesError, setCandidateNamesError] = useState<string | null>(null)
   const [avoidNamesRaw, setAvoidNamesRaw] = useState('')
   const [avoidNamesError, setAvoidNamesError] = useState<string | null>(null)
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadingStep, setLoadingStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -113,7 +116,8 @@ export function IntakeForm() {
     form.geography &&
     tldsSelected &&
     candidateNamesError === null &&
-    avoidNamesError === null
+    avoidNamesError === null &&
+    (!TURNSTILE_SITE_KEY || turnstileToken !== null)
 
   const [loadingTipIndex, setLoadingTipIndex] = useState(0)
 
@@ -149,6 +153,7 @@ export function IntakeForm() {
           ...form,
           candidateNames: candidateNames.length > 0 ? candidateNames : undefined,
           avoidNames: avoidNames.length > 0 ? avoidNames : undefined,
+          turnstileToken: turnstileToken ?? undefined,
         }),
       })
       const data = await res.json()
@@ -640,6 +645,16 @@ export function IntakeForm() {
             {/* Submit Button & Error */}
             <div className="pt-4 border-t border-[#EAEAEA]">
               {error && <p className="mono text-xs text-red-500 mb-4">{error}</p>}
+              {TURNSTILE_SITE_KEY && (
+                <div className="mb-4">
+                  <Turnstile
+                    siteKey={TURNSTILE_SITE_KEY}
+                    onSuccess={setTurnstileToken}
+                    onExpire={() => setTurnstileToken(null)}
+                    onError={() => setTurnstileToken(null)}
+                  />
+                </div>
+              )}
               <button onClick={handleSubmit} disabled={!canSubmit} className="btn-primary w-full">
                 Get Decision Report ($19)
               </button>

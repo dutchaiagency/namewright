@@ -253,7 +253,7 @@ describe('renderReportEmail', () => {
     expect(text).not.toContain('AVAILABLE NOW')
   })
 
-  it('plain-text alternates label uses decision-report framing', () => {
+  it('plain-text and HTML alternates label uses decision-report framing', () => {
     const withConsidered: ReportData = {
       ...SAMPLE_REPORT,
       candidates: [
@@ -269,9 +269,13 @@ describe('renderReportEmail', () => {
         },
       ],
     }
-    const { text } = renderReportEmail(withConsidered)
+    const { html, text } = renderReportEmail(withConsidered)
     expect(text).toContain('not recommended as primary options')
     expect(text).not.toContain("couldn't register")
+    expect(html).toContain('not recommended as primary options')
+    expect(html).not.toContain("couldn't register")
+    expect(html).toContain('recommended candidate')
+    expect(html).not.toContain('available candidate')
   })
 
   it('renders providerCaveat in HTML and plain-text when present', () => {

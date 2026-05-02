@@ -5,13 +5,19 @@ jest.mock('@/inngest/client', () => ({
 }))
 jest.mock('@/lib/kv', () => ({
   setJobStatus: jest.fn(),
+  checkAndIncrementDailyQuota: jest.fn().mockResolvedValue(true),
+}))
+jest.mock('@/lib/turnstile', () => ({
+  verifyTurnstile: jest.fn().mockResolvedValue(true),
 }))
 jest.mock('@/lib/env', () => ({
   validateEnv: jest.fn(),
+  validateGenerationEnv: jest.fn(),
 }))
 
 import { inngest } from '@/inngest/client'
-import { setJobStatus } from '@/lib/kv'
+import { setJobStatus, checkAndIncrementDailyQuota } from '@/lib/kv'
+import { verifyTurnstile } from '@/lib/turnstile'
 import { POST } from '@/app/api/generate/route'
 
 function makeRequest(body: object) {
@@ -206,5 +212,33 @@ describe('POST /api/generate', () => {
     // (they're distinct strings). The route does NOT dedup — that's done in parseCandidateNames on client.
     // This test verifies the route accepts the array without 400.
     expect(res.status).toBe(200)
+  })
+
+  it('returns 403 when Turnstile verification fails', async () => {
+    ;(verifyTurnstile as jest.Mock).mockResolvedValueOnce(false)
+    const res = await POST(
+      makeRequest({
+        description: 'A note-taking app',
+        personality: 'Playful / approachable',
+        geography: 'US-first',
+      })
+    )
+    expect(res.status).toBe(403)
+    const json = await res.json()
+    expect(json.error).toMatch(/bot protection/i)
+  })
+
+  it('returns 429 when daily IP quota is exceeded', async () => {
+    ;(checkAndIncrementDailyQuota as jest.Mock).mockResolvedValueOnce(false)
+    const res = await POST(
+      makeRequest({
+        description: 'A note-taking app',
+        personality: 'Playful / approachable',
+        geography: 'US-first',
+      })
+    )
+    expect(res.status).toBe(429)
+    const json = await res.json()
+    expect(json.error).toMatch(/daily limit/i)
   })
 })

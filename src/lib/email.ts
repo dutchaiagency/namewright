@@ -269,10 +269,10 @@ function renderAllCandidatesHtml(candidates: ReportData['candidates']): string {
   const blocks = usable.map((c, i) => renderCandidateDetailHtml(c, i)).join('')
   const consideredLine =
     considered > 0
-      ? `<p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;margin:24px 0 0;">Plus ${considered} ${considered === 1 ? 'name' : 'names'} we considered but couldn't register at this time. See the full report for details.</p>`
+      ? `<p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#9c8a76;margin:24px 0 0;">Plus ${considered} ${considered === 1 ? 'name' : 'names'} considered but not recommended as primary options. See the full report for details.</p>`
       : ''
   return `<div style="margin-bottom:32px;">
-    <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 16px;">${usable.length} available ${usable.length === 1 ? 'candidate' : 'candidates'}</p>
+    <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 16px;">${usable.length} recommended ${usable.length === 1 ? 'candidate' : 'candidates'}</p>
     ${blocks}
     ${consideredLine}
   </div>`

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
-import { validateEnv } from '@/lib/env'
+import { validateGenerationEnv } from '@/lib/env'
+import { verifyTurnstile } from '@/lib/turnstile'
 import { inngest } from '@/inngest/client'
-import { setJobStatus } from '@/lib/kv'
+import { setJobStatus, checkAndIncrementDailyQuota } from '@/lib/kv'
 import logger from '@/lib/logger'
 import {
   SUPPORTED_TLDS,
@@ -19,7 +20,7 @@ import {
 import type { GenerateRequest } from '@/lib/types'
 
 export async function POST(req: Request) {
-  validateEnv()
+  validateGenerationEnv()
   const requestId = randomUUID()
   const startedAt = Date.now()
   const log = logger.child({ requestId, route: 'generate' })
@@ -207,6 +208,28 @@ export async function POST(req: Request) {
     }
     const trimmed = raw.map((n) => n.trim()).filter(Boolean)
     if (trimmed.length > 0) avoidNames = trimmed
+  }
+
+  // Turnstile bot protection — fail open in non-production if key absent (see turnstile.ts)
+  const turnstileToken = body.turnstileToken ?? ''
+  const ip =
+    req.headers.get('cf-connecting-ip') ??
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    'unknown'
+  const turnstileOk = await verifyTurnstile(turnstileToken, ip)
+  if (!turnstileOk) {
+    log.warn({ event: 'turnstile_failed', ip }, 'request rejected by bot check')
+    return NextResponse.json(
+      { error: 'Bot protection check failed. Please try again.' },
+      { status: 403 }
+    )
+  }
+
+  // Per-IP daily quota — prevents a single actor from exhausting generation budget
+  const withinQuota = await checkAndIncrementDailyQuota(ip).catch(() => true)
+  if (!withinQuota) {
+    log.warn({ event: 'quota_exceeded', ip }, 'request rejected by daily quota')
+    return NextResponse.json({ error: 'Daily limit reached. Try again tomorrow.' }, { status: 429 })
   }
 
   // Dev-only header — lets the IntakeForm toggle override DEV_MOCK_PIPELINE

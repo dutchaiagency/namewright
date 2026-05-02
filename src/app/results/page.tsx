@@ -19,12 +19,12 @@ export default async function ResultsPage({ searchParams }: Props) {
   const token = cookieStore.get('session')?.value ?? ''
   const session = await verifySession(token)
 
-  if (!session || !session.paid) {
+  if (!session) {
     redirect(`/preview?report_id=${reportId}`)
   }
 
   let isAuthorized = false
-  if (session.userId) {
+  if (session.kind === 'user') {
     const { prisma } = await import('@/lib/db')
     const record = await prisma.reportRecord.findUnique({
       where: { id: reportId },
@@ -32,7 +32,7 @@ export default async function ResultsPage({ searchParams }: Props) {
     if (record && record.userId === session.userId) {
       isAuthorized = true
     }
-  } else if (session.reportId === reportId) {
+  } else if (session.kind === 'single_report' && session.reportId === reportId) {
     isAuthorized = true
   }
 

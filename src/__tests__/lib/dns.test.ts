@@ -5,7 +5,7 @@ jest.mock('dns/promises', () => ({
 }))
 
 import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
-import { checkAllDomains, aggregateDomainStatus } from '@/lib/dns'
+import { checkAllDomains, aggregateDomainStatus, toDomainSlug } from '@/lib/dns'
 import logger from '@/lib/logger'
 import type { CandidateProposal } from '@/lib/types'
 
@@ -398,5 +398,43 @@ describe('checkAllDomains', () => {
       const result = await checkAllDomains([CANDIDATES[0]], ['com'])
       expect(result.get('Acmely')?.tlds.com).toBe('for_sale')
     }
+  })
+})
+
+describe('toDomainSlug', () => {
+  it('lowercases and returns a simple ASCII name unchanged', () => {
+    expect(toDomainSlug('Acmely')).toBe('acmely')
+  })
+
+  it('strips diacritics from accented characters', () => {
+    expect(toDomainSlug('Café')).toBe('cafe')
+  })
+
+  it('replaces & with and', () => {
+    expect(toDomainSlug('Salt & Stone')).toBe('salt-and-stone')
+  })
+
+  it('collapses whitespace and special chars into single hyphens', () => {
+    expect(toDomainSlug('Hello  World!')).toBe('hello-world')
+  })
+
+  it('trims leading and trailing hyphens', () => {
+    expect(toDomainSlug('--foo--')).toBe('foo')
+  })
+
+  it('returns null for a name with no usable ASCII characters', () => {
+    expect(toDomainSlug('★☆')).toBeNull()
+  })
+
+  it('returns null for an empty string', () => {
+    expect(toDomainSlug('')).toBeNull()
+  })
+
+  it('truncates to 63 characters and strips trailing hyphen', () => {
+    const long = 'a'.repeat(70)
+    const slug = toDomainSlug(long)
+    expect(slug).not.toBeNull()
+    expect(slug!.length).toBeLessThanOrEqual(63)
+    expect(slug).not.toMatch(/-$/)
   })
 })

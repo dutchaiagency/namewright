@@ -2,8 +2,9 @@ import { randomUUID } from 'crypto'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import stripe from '@/lib/stripe'
-import { validateEnv } from '@/lib/env'
+import { validateCheckoutEnv } from '@/lib/env'
 import { setAuthNonce } from '@/lib/kv'
+import { getReport } from '@/lib/r2'
 import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
 
@@ -36,7 +37,7 @@ function accountIdFromKey(key: string | undefined): string | null {
 }
 
 export async function POST(req: Request) {
-  validateEnv()
+  validateCheckoutEnv()
   let body: { reportId?: unknown; reportEmail?: unknown }
   try {
     body = await req.json()
@@ -52,6 +53,14 @@ export async function POST(req: Request) {
 
   if (typeof reportId !== 'string' || !isValidUUID(reportId)) {
     return NextResponse.json({ error: 'Invalid reportId' }, { status: 400 })
+  }
+
+  const report = await getReport(reportId)
+  if (!report) {
+    return NextResponse.json(
+      { error: 'Report not found or expired. Please generate a new report.' },
+      { status: 404 }
+    )
   }
 
   // Email is optional. Reject any non-string/non-null value so we don't put

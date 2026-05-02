@@ -11,6 +11,7 @@ jest.mock('next/headers', () => ({
 }))
 jest.mock('@/lib/env', () => ({
   validateEnv: jest.fn(),
+  validateAuthEnv: jest.fn(),
 }))
 jest.mock('@/lib/kv', () => ({
   consumeAuthNonce: jest.fn(),
@@ -53,7 +54,7 @@ function mockStripeSession(overrides: object = {}) {
 
 describe('GET /api/auth', () => {
   beforeEach(() => {
-    ;(signSession as jest.Mock).mockResolvedValue('signed-token')
+    ;(signSession as jest.Mock).mockReset().mockResolvedValue('signed-token')
     ;(verifySession as jest.Mock).mockReset().mockResolvedValue(null)
     ;(cookies as jest.Mock).mockResolvedValue({ get: jest.fn().mockReturnValue(undefined) })
     ;(getReport as jest.Mock).mockResolvedValue({
@@ -80,7 +81,7 @@ describe('GET /api/auth', () => {
     expect(cookie).toContain('session=signed-token')
     expect(cookie).toContain('HttpOnly')
     expect(cookie.toLowerCase()).toContain('samesite=lax')
-    expect(signSession).toHaveBeenCalledWith(REPORT_ID, true, undefined)
+    expect(signSession).toHaveBeenCalledWith(REPORT_ID)
     expect(consumeAuthNonce).toHaveBeenCalledWith('cs_test_abc', 'nonce-xyz')
   })
 
@@ -162,5 +163,39 @@ describe('GET /api/auth', () => {
       `http://localhost:3000/payment/recovery?report_id=${REPORT_ID}&reason=stripe-retrieve-failed`
     )
     expect(res.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('does not overwrite an existing user session cookie on paid checkout', async () => {
+    mockStripeSession()
+    ;(verifySession as jest.Mock).mockResolvedValue({
+      kind: 'user',
+      userId: 'existing-user',
+      iat: 0,
+      exp: 9999999999,
+    })
+
+    const res = await GET(
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
+    )
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toContain(`/results?report_id=${REPORT_ID}`)
+    expect(signSession).not.toHaveBeenCalled()
+    expect(res.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('overwrites an existing single_report session when a new report is purchased', async () => {
+    mockStripeSession()
+    ;(verifySession as jest.Mock).mockResolvedValue({
+      kind: 'single_report',
+      reportId: 'old-report-id',
+      iat: 0,
+      exp: 9999999999,
+    })
+
+    const res = await GET(
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
+    )
+    expect(res.status).toBe(307)
+    expect(signSession).toHaveBeenCalledWith(REPORT_ID)
   })
 })

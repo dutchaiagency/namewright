@@ -217,15 +217,38 @@ async function runWithConcurrency<T>(
   return results
 }
 
+// Convert a brand name to a valid DNS label. Returns null if the name contains
+// no usable ASCII characters after normalization (e.g. pure CJK or emoji).
+export function toDomainSlug(name: string): string | null {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '') // strip combining diacritics (é → e)
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') // trim leading/trailing hyphens
+    .replace(/-{2,}/g, '-') // collapse double hyphens
+    .slice(0, 63) // DNS label limit (RFC 952/1035)
+    .replace(/-+$/, '') // re-trim trailing hyphen after truncation
+  return slug.length > 0 ? slug : null
+}
+
 export async function checkAllDomains(
   candidates: CandidateProposal[],
   tlds: string[]
 ): Promise<Map<string, DomainAvailability>> {
   const tasks = candidates.map((c) => async () => {
-    const slug = c.name
-      .toLowerCase()
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '')
+    const slug = toDomainSlug(c.name)
+    if (!slug) {
+      // Name has no valid DNS characters — mark all signals uncertain.
+      const fallbackSignals: DomainSignals = { dns: null, rdap: null, registrar: null }
+      const availability: DomainAvailability = {
+        tlds: Object.fromEntries(tlds.map((tld) => [tld, 'uncertain' as DomainStatus])),
+        tldSignals: Object.fromEntries(tlds.map((tld) => [tld, fallbackSignals])),
+        alternates: [],
+      }
+      return { name: c.name, availability }
+    }
     const checks = await Promise.all(tlds.map((tld) => checkDomain(`${slug}.${tld}`)))
     const availability: DomainAvailability = {
       tlds: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].status])),

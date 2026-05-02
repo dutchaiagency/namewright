@@ -19,6 +19,7 @@ const ROUTE_LIMITS: Record<string, RouteLimit> = {
   // Status SSE is polled frequently during generation; 120/min allows ~2 req/s
   // per IP while still blocking runaway scrapers.
   '/api/status/': { bucket: 'status', windowSeconds: 60, max: 120 },
+  '/api/auth/magic-link': { bucket: 'magic-link', windowSeconds: 60, max: 5 },
 }
 
 export async function proxy(request: NextRequest) {
@@ -53,16 +54,26 @@ export async function proxy(request: NextRequest) {
       })
     }
   } catch (err) {
-    // KV unavailable — fail open so a KV outage doesn't take down the API
     logger.warn(
       { err: err instanceof Error ? err.message : String(err) },
       'KV rate limit check failed — failing open'
     )
+    // Fail closed for the expensive generation route so a KV outage cannot be
+    // exploited to bypass cost protection.
+    if (path === '/api/generate') {
+      return new NextResponse('Rate limit unavailable', { status: 503 })
+    }
   }
 
   return NextResponse.next()
 }
 
 export const config = {
-  matcher: ['/api/generate', '/api/checkout', '/api/preview', '/api/status/:path*'],
+  matcher: [
+    '/api/generate',
+    '/api/checkout',
+    '/api/preview',
+    '/api/status/:path*',
+    '/api/auth/magic-link',
+  ],
 }

@@ -8,6 +8,7 @@ jest.mock('@/lib/stripe', () => ({
 }))
 jest.mock('@/lib/env', () => ({
   validateEnv: jest.fn(),
+  validateWebhookEnv: jest.fn(),
 }))
 jest.mock('@/lib/db', () => ({
   prisma: {
@@ -130,7 +131,10 @@ describe('POST /api/webhook — DB idempotency', () => {
       type: 'checkout.session.completed',
       data: {
         object: {
+          id: 'cs_test_abc',
           payment_status: 'paid',
+          amount_total: 1900,
+          currency: 'usd',
           metadata: { reportId: 'report-abc', reportEmail: 'buyer@example.com' },
         },
       },
@@ -153,7 +157,16 @@ describe('POST /api/webhook — DB idempotency', () => {
     const res = await POST(makeRequest())
     expect(res.status).toBe(200)
     expect(mockPrisma.reportRecord.create).toHaveBeenCalledWith({
-      data: { id: 'report-abc', userId: 'user-test' },
+      data: {
+        id: 'report-abc',
+        userId: 'user-test',
+        status: 'PAID',
+        stripeSessionId: 'cs_test_abc',
+        customerEmail: 'buyer@example.com',
+        amountPaidCents: 1900,
+        currency: 'usd',
+        paidAt: expect.any(Date),
+      },
     })
   })
 

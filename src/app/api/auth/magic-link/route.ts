@@ -4,17 +4,18 @@ import { setMagicLink } from '@/lib/kv'
 import { prisma } from '@/lib/db'
 import { sendMagicLinkEmail } from '@/lib/email'
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export async function POST(req: Request) {
   try {
     const { email } = await req.json()
 
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    const normalizedEmail = typeof email === 'string' ? email.toLowerCase().trim() : ''
+
+    if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) {
       return NextResponse.json({ error: 'Invalid email' }, { status: 400 })
     }
 
-    const normalizedEmail = email.toLowerCase().trim()
-
-    // Verify the user exists before sending a magic link
     const user = await prisma.user.findUnique({ where: { email: normalizedEmail } })
 
     if (user) {
