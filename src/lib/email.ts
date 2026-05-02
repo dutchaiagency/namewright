@@ -164,13 +164,10 @@ export function renderReportEmail(report: ReportData): RenderedEmail {
 
     <p style="font-size:13px;color:#5c4a36;margin:32px 0 0;line-height:1.6;">
       <strong style="color:#1a1108;">A research short-list, not a legal opinion.</strong>
-      This report cross-checks selected registry sources (USPTO + EUIPO via Signa, WIPO Madrid)
-      against real domain availability (DNS + RDAP + WhoisJSON) and ranks candidates against
-      unregisterability criteria. It is preliminary screening, not legal clearance — a name flagged
-      as low-risk here may still conflict with marks not in our sources, and a name flagged high-risk
-      may still be defensibly registrable. Take it to a trademark attorney for formal clearance;
-      they&apos;ll work from this instead of starting cold, typically saving 1–2 billable hours
-      ($300–600 at standard rates).
+      This report combines preliminary domain and trademark-risk signals to help you decide which
+      names are worth further review. Registry coverage is limited, and domain availability can
+      change. Before registering a business, buying a domain, or filing a trademark, verify
+      independently and consult a qualified professional.
     </p>
 
     <p style="font-size:12px;color:#9c8a76;margin:24px 0 0;line-height:1.6;">

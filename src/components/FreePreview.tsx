@@ -140,15 +140,14 @@ export function FreePreview({
               className="display text-2xl font-semibold mb-2"
               style={{ color: 'var(--color-text-1)', letterSpacing: '-0.02em' }}
             >
-              {hiddenCount} more candidates
+              Unlock the full decision
             </p>
             <p
               className="ink-soft mb-6 max-w-xs mx-auto leading-relaxed"
               style={{ fontSize: 14, fontWeight: 300 }}
             >
-              Unlock the full decision report: complete decision matrix, Brand Potential and
-              Commitment Readiness scores, Domain Strength, preliminary trademark signals, Avoid
-              list, PDF export, email copy, and recommended next steps.
+              Includes the complete decision matrix, names to avoid, domain and trademark-risk
+              signals, and a PDF report you can keep.
             </p>
 
             <div className="max-w-xs mx-auto mb-5 text-left">

@@ -1,4 +1,5 @@
 'use client'
+import { useState } from 'react'
 import type { Candidate } from '@/lib/types'
 
 // Helper for formatting keys
@@ -35,6 +36,7 @@ export function CandidateRow({
         ? 'usable'
         : 'considered')) === 'considered'
   const hasMarketplaceTld = Object.values(c.domains.tlds).includes('for_sale')
+  const [detailsOpen, setDetailsOpen] = useState(false)
 
   return (
     <div
@@ -88,17 +90,9 @@ export function CandidateRow({
         )}
       </div>
 
+      {/* Default visible: rationale + headline scores + trademark risk */}
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-[#787774]">{c.rationale}</p>
-
-        {c.mechanism && (
-          <p className="text-xs italic text-[#787774] border-l-2 border-[#FF4F00] pl-3 mt-4">
-            <span className="mono text-[9px] font-bold uppercase not-italic block mb-1">
-              Mechanism
-            </span>
-            {c.mechanism}
-          </p>
-        )}
 
         {topPick && (
           <div
@@ -121,8 +115,112 @@ export function CandidateRow({
         )}
       </div>
 
+      {/* Headline scores — always visible */}
+      {c.scores &&
+        (c.scores.brandPotential !== undefined || c.scores.commitmentReadiness !== undefined) && (
+          <div className="flex gap-6 pt-4 border-t border-[#EAEAEA]">
+            {c.scores.brandPotential !== undefined && (
+              <div className="space-y-0.5">
+                <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+                  Brand Potential
+                </p>
+                <p className="text-2xl font-bold text-[#111111] mono">
+                  {c.scores.brandPotential}
+                  <span className="text-xs text-[#787774] font-normal">/100</span>
+                </p>
+              </div>
+            )}
+            {c.scores.commitmentReadiness !== undefined && (
+              <div className="space-y-0.5">
+                <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+                  Commitment Readiness
+                </p>
+                <p className="text-2xl font-bold text-[#111111] mono">
+                  {c.scores.commitmentReadiness}
+                  <span className="text-xs text-[#787774] font-normal">/100</span>
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+      {/* Trademark risk — always visible */}
+      <div className="flex items-center justify-between text-[10px] mono uppercase tracking-widest pt-2">
+        <span className="text-[#787774]">Trademark risk</span>
+        <span
+          className={`inline-block px-2 py-0.5 rounded-sm font-bold ${
+            c.trademarkRisk === 'high'
+              ? 'bg-red-100 text-red-700'
+              : c.trademarkRisk === 'moderate'
+                ? 'bg-amber-100 text-amber-800'
+                : c.trademarkRisk === 'low'
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-gray-100 text-gray-600'
+          }`}
+        >
+          {c.trademarkRisk}
+        </span>
+      </div>
+
+      {/* Show / hide details toggle */}
       {!previewLocked && (
-        <div className="space-y-4 pt-4">
+        <button
+          type="button"
+          onClick={() => setDetailsOpen((v) => !v)}
+          className="mono text-[10px] uppercase tracking-widest text-[#787774] hover:text-[#111111] transition-colors flex items-center gap-1"
+          aria-expanded={detailsOpen}
+        >
+          <span>{detailsOpen ? '− Hide details' : '+ Show details'}</span>
+        </button>
+      )}
+
+      {/* Secondary details — mechanism, dim scores, TM notes, alternates, domain signals */}
+      {!previewLocked && detailsOpen && (
+        <div className="space-y-6 pt-2">
+          {c.mechanism && (
+            <p className="text-xs italic text-[#787774] border-l-2 border-[#FF4F00] pl-3">
+              <span className="mono text-[9px] font-bold uppercase not-italic block mb-1">
+                Mechanism
+              </span>
+              {c.mechanism}
+            </p>
+          )}
+
+          {(() => {
+            const AGGREGATE_KEYS = new Set([
+              'brandPotential',
+              'commitmentReadiness',
+              'domainStrength',
+              'trademarkSignal',
+            ])
+            const dimEntries = c.scores
+              ? (Object.entries(c.scores).filter(
+                  ([k, v]) => !AGGREGATE_KEYS.has(k) && typeof v === 'number'
+                ) as [string, number][])
+              : []
+            if (dimEntries.length === 0) return null
+            return (
+              <div className="space-y-3">
+                <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
+                  Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+                  {dimEntries.map(([key, value]) => (
+                    <div key={key} className="space-y-1">
+                      <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
+                        <span>{formatScoreKey(key)}</span>
+                        <span className="font-bold text-[#111111]">{value}/10</span>
+                      </div>
+                      <div className="h-1 bg-[#EAEAEA] w-full">
+                        <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          })()}
+
           {c.trademarkNotes && (
             <div>
               <span className="mono text-[10px] tracking-widest uppercase text-[#111111] mb-1 block">
@@ -146,151 +244,80 @@ export function CandidateRow({
               </div>
             </div>
           )}
-        </div>
-      )}
 
-      {/* New Scores Matrix Section */}
-      {c.scores && (
-        <div className="space-y-4 pt-6 border-t border-[#EAEAEA]">
-          {(c.scores.brandPotential !== undefined ||
-            c.scores.commitmentReadiness !== undefined) && (
-            <div className="flex gap-6">
-              {c.scores.brandPotential !== undefined && (
-                <div className="space-y-0.5">
-                  <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
-                    Brand Potential
-                  </p>
-                  <p className="text-2xl font-bold text-[#111111] mono">
-                    {c.scores.brandPotential}
-                    <span className="text-xs text-[#787774] font-normal">/100</span>
-                  </p>
-                </div>
-              )}
-              {c.scores.commitmentReadiness !== undefined && (
-                <div className="space-y-0.5">
-                  <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
-                    Commitment Readiness
-                  </p>
-                  <p className="text-2xl font-bold text-[#111111] mono">
-                    {c.scores.commitmentReadiness}
-                    <span className="text-xs text-[#787774] font-normal">/100</span>
-                  </p>
-                </div>
-              )}
+          {/* Domain signals */}
+          <div>
+            <div className="flex justify-between items-center text-[10px] mono uppercase tracking-widest mb-2">
+              <span className="text-[#787774]">Domains Checked</span>
             </div>
-          )}
-          {(() => {
-            const AGGREGATE_KEYS = new Set([
-              'brandPotential',
-              'commitmentReadiness',
-              'domainStrength',
-              'trademarkSignal',
-            ])
-            const dimEntries = Object.entries(c.scores!).filter(
-              ([k, v]) => !AGGREGATE_KEYS.has(k) && typeof v === 'number'
-            ) as [string, number][]
-            if (dimEntries.length === 0) return null
-            return (
-              <>
-                <p className="text-[9px] mono uppercase text-[#787774] tracking-widest">
-                  Scores 1–10 · 1 = poor · 5 = neutral · 10 = exceptional
-                </p>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
-                  {dimEntries.map(([key, value]) => (
-                    <div key={key} className="space-y-1">
-                      <div className="flex justify-between text-[9px] mono uppercase text-[#787774]">
-                        <span>{formatScoreKey(key)}</span>
-                        <span className="font-bold text-[#111111]">{value}/10</span>
+            <div className="flex gap-1.5">
+              {Object.entries(c.domains.tlds).map(([tld, status]) => {
+                const signals = c.domains.tldSignals?.[tld]
+                if (signals) {
+                  return (
+                    <div key={tld} className="flex-1 relative group">
+                      <div className="flex gap-[1px] h-2">
+                        <div className={`flex-1 ${getSignalColor(signals.dns)}`} />
+                        <div className={`flex-1 ${getSignalColor(signals.rdap)}`} />
+                        <div className={`flex-1 ${getSignalColor(signals.registrar)}`} />
                       </div>
-                      <div className="h-1 bg-[#EAEAEA] w-full">
-                        <div className="h-full bg-[#FF4F00]" style={{ width: `${value * 10}%` }} />
+                      <div className="mt-1 mono text-[8px] text-[#787774] text-center truncate">
+                        .{tld}
+                      </div>
+                      <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#111111] text-white text-[9px] mono px-2 py-1 rounded-sm whitespace-nowrap z-10">
+                        .{tld}: {formatDomainStatus(status)}
                       </div>
                     </div>
-                  ))}
-                </div>
-              </>
-            )
-          })()}
-        </div>
-      )}
-
-      {/* Matrix Visualization */}
-      <div className="space-y-4 pt-6 border-t border-[#EAEAEA]">
-        {/* Trademark Risk */}
-        <div className="flex items-center justify-between text-[10px] mono uppercase tracking-widest">
-          <span className="text-[#787774]">Trademark risk</span>
-          <span
-            className={`inline-block px-2 py-0.5 rounded-sm font-bold ${
-              c.trademarkRisk === 'high'
-                ? 'bg-red-100 text-red-700'
-                : c.trademarkRisk === 'moderate'
-                  ? 'bg-amber-100 text-amber-800'
-                  : c.trademarkRisk === 'low'
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : 'bg-gray-100 text-gray-600'
-            }`}
-          >
-            {c.trademarkRisk}
-          </span>
-        </div>
-
-        {/* Domain Status */}
-        <div>
-          <div className="flex justify-between items-center text-[10px] mono uppercase tracking-widest mb-2">
-            <span className="text-[#787774]">Domains Checked</span>
-          </div>
-          <div className="flex gap-1.5">
-            {Object.entries(c.domains.tlds).map(([tld, status]) => {
-              const signals = c.domains.tldSignals?.[tld]
-
-              if (signals) {
+                  )
+                }
                 return (
                   <div key={tld} className="flex-1 relative group">
-                    <div className="flex gap-[1px] h-2">
-                      <div className={`flex-1 ${getSignalColor(signals.dns)}`} />
-                      <div className={`flex-1 ${getSignalColor(signals.rdap)}`} />
-                      <div className={`flex-1 ${getSignalColor(signals.registrar)}`} />
+                    <div className="h-1.5 bg-[#EAEAEA] rounded-full overflow-hidden">
+                      <div
+                        className={`h-full w-full ${
+                          status === 'available'
+                            ? 'bg-emerald-500'
+                            : status === 'for_sale'
+                              ? 'bg-amber-500'
+                              : status === 'uncertain'
+                                ? 'bg-gray-400'
+                                : 'bg-red-500'
+                        }`}
+                      />
                     </div>
-                    {/* Tooltip for domain name */}
+                    <div className="mt-1 mono text-[8px] text-[#787774] text-center truncate">
+                      .{tld}
+                    </div>
                     <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#111111] text-white text-[9px] mono px-2 py-1 rounded-sm whitespace-nowrap z-10">
                       .{tld}: {formatDomainStatus(status)}
                     </div>
                   </div>
                 )
-              }
-
-              return (
-                <div
-                  key={tld}
-                  className="h-1.5 bg-[#EAEAEA] rounded-full w-full overflow-hidden relative group"
-                >
-                  <div
-                    className={`h-full w-full ${
-                      status === 'available'
-                        ? 'bg-emerald-500'
-                        : status === 'for_sale'
-                          ? 'bg-amber-500'
-                          : status === 'uncertain'
-                            ? 'bg-gray-400'
-                            : 'bg-red-500'
-                    }`}
-                  />
-                  {/* Tooltip for domain name */}
-                  <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#111111] text-white text-[9px] mono px-2 py-1 rounded-sm whitespace-nowrap z-10">
-                    .{tld}: {formatDomainStatus(status)}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          {c.domains.tldSignals && (
-            <div className="mt-2 flex items-center gap-1 text-[8px] mono text-[#787774] uppercase">
-              <div className="w-1 h-2 bg-gray-300" />
-              <span>Source Layers: DNS, RDAP, Registrar</span>
+              })}
             </div>
-          )}
+            <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[9px] mono text-[#787774]">
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-emerald-500" /> Available
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-red-500" /> Taken
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-amber-500" /> Parked / for sale
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-gray-300" /> Uncertain
+              </span>
+            </div>
+            {c.domains.tldSignals && (
+              <div className="mt-1 flex items-center gap-1 text-[8px] mono text-[#787774] uppercase">
+                <div className="w-1 h-2 bg-gray-300" />
+                <span>Source Layers: DNS, RDAP, Registrar</span>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

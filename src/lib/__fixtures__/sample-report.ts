@@ -68,7 +68,7 @@ export const SAMPLE_REPORT: ReportData = {
       name: 'Quietstack',
       style: 'compound',
       rationale:
-        "Compound of 'quiet' (the result of cleared tickets) + 'stack' (the technical layer the product slots into). The pairing is unusual enough to be ownable and conveys product positioning at the same time.",
+        "Compound of 'quiet' (the result of resolved tickets) + 'stack' (the technical layer the product slots into). The pairing is unusual enough to stand out and conveys product positioning at the same time.",
       mechanism:
         "Mechanism: The contrast between 'quiet' (soft, outcome-focused) and 'stack' (hard, technical) creates a memorable conceptual tension that encodes the core value proposition in two syllables.",
       trademarkRisk: 'low',
@@ -334,7 +334,7 @@ export const SAMPLE_REPORT: ReportData = {
       name: 'Inboxwarden',
       style: 'compound',
       rationale:
-        "Domain unavailable — naming inspiration only. Compound of 'inbox' + 'warden' captures the role (someone who guards the queue) but every common TLD is taken and no obvious modifier creates a defensible alternative.",
+        "Domain unavailable — naming inspiration only. Compound of 'inbox' + 'warden' captures the role (someone who guards the queue) but every common TLD is taken and no obvious modifier creates a viable alternative.",
       mechanism:
         "Mechanism: The 'warden' suffix implies authority and custody — rare in SaaS, which typically avoids authoritarian language. The tension may appeal to a niche buyer but limits the addressable market.",
       trademarkRisk: 'low',

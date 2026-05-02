@@ -24,6 +24,21 @@ const PIPELINE_STEPS = [
   'Building decision report',
 ]
 
+const LOADING_TIPS = [
+  {
+    heading: 'Descriptive vs. Distinctive',
+    body: 'Names that literally describe what you do (like "FastMail") are incredibly difficult to trademark. The strongest brands use distinctive, arbitrary, or coined words (like "Apple" for computers).',
+  },
+  {
+    heading: "Why available domains aren't enough",
+    body: "A domain being available tells you nothing about trademark risk. A name can be perfectly available to register as a domain and still infringe an existing mark — that's the gap this report is designed to surface.",
+  },
+  {
+    heading: 'Safe and memorable often trade off',
+    body: 'The safest names are distinctive and arbitrary — but those are hardest to explain. The most memorable names are often descriptive — but those are hardest to protect. The decision matrix helps you find the right balance for your situation.',
+  },
+]
+
 // Dev-only toggle state — picks between mock fixture and real pipeline per-request.
 // Never rendered or honored in production builds (NODE_ENV === 'production').
 // See src/lib/anthropic.ts `generateReport()` for the server-side production guard.
@@ -100,11 +115,21 @@ export function IntakeForm() {
     candidateNamesError === null &&
     avoidNamesError === null
 
+  const [loadingTipIndex, setLoadingTipIndex] = useState(0)
+
   useEffect(() => {
     if (!loading) return
-    const timings = [0, 8000, 18000, 28000]
-    const timers = timings.map((delay, i) => setTimeout(() => setLoadingStep(i), delay))
-    return () => timers.forEach(clearTimeout)
+    const stepTimings = [0, 8000, 18000, 28000]
+    const stepTimers = stepTimings.map((delay, i) => setTimeout(() => setLoadingStep(i), delay))
+    // Rotate tips every ~12 seconds, offset from step changes
+    const tipTimings = [0, 12000, 24000]
+    const tipTimers = tipTimings.map((delay, i) =>
+      setTimeout(() => setLoadingTipIndex(i % LOADING_TIPS.length), delay)
+    )
+    return () => {
+      stepTimers.forEach(clearTimeout)
+      tipTimers.forEach(clearTimeout)
+    }
   }, [loading])
 
   async function handleSubmit() {
@@ -239,18 +264,16 @@ export function IntakeForm() {
           </div>
         </div>
 
-        {/* Right: Editorial Content */}
+        {/* Right: Rotating editorial tip */}
         <div className="w-full md:w-2/5 p-8 md:p-12 flex flex-col justify-center bg-[#FBFBFA] border-l border-[#EAEAEA]">
           <span className="mono text-[10px] uppercase tracking-widest text-[#787774] mb-4">
-            While you wait
+            While you wait — {loadingTipIndex + 1}/{LOADING_TIPS.length}
           </span>
           <h3 className="serif text-3xl font-medium leading-tight mb-4 text-[#111111]">
-            Descriptive vs. Distinctive
+            {LOADING_TIPS[loadingTipIndex].heading}
           </h3>
           <p className="text-sm text-[#787774] leading-relaxed">
-            Names that literally describe what you do (like &quot;FastMail&quot;) are incredibly
-            difficult to trademark. The strongest brands use distinctive, arbitrary, or coined words
-            (like &quot;Apple&quot; for computers).
+            {LOADING_TIPS[loadingTipIndex].body}
           </p>
         </div>
       </div>
@@ -294,21 +317,68 @@ export function IntakeForm() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-16">
-        <div className="col-span-1 lg:col-span-5 space-y-6">
-          <h1 className="serif text-5xl md:text-7xl font-medium tracking-tight leading-[0.9] text-[#111111]">
-            Choose the right name
-            <br />
-            <span className="italic text-[#787774]">before you commit.</span>
-          </h1>
-          <p className="text-lg text-[#787774] leading-relaxed max-w-md">
-            Bring your name ideas — or start from scratch. Namewright compares, screens, and ranks
-            candidates using <strong>Brand Potential</strong>, <strong>Commitment Readiness</strong>
-            , domain strength, and preliminary trademark signals.
-          </p>
+        <div className="col-span-1 lg:col-span-5 space-y-8">
+          <div className="space-y-6">
+            <h1 className="serif text-5xl md:text-7xl font-medium tracking-tight leading-[0.9] text-[#111111]">
+              Choose the right name
+              <br />
+              <span className="italic text-[#787774]">before you commit.</span>
+            </h1>
+            <p className="text-lg text-[#787774] leading-relaxed max-w-md">
+              Bring your name ideas — or start from scratch. Namewright compares, screens, and ranks
+              candidates using <strong>Brand Potential</strong>,{' '}
+              <strong>Commitment Readiness</strong>, domain strength, and preliminary trademark
+              signals.
+            </p>
+          </div>
+
+          {/* What you'll get */}
+          <div className="space-y-3">
+            <p className="mono text-[10px] font-bold uppercase tracking-widest text-[#787774]">
+              What you get
+            </p>
+            <ul className="space-y-2">
+              {[
+                'Best Balanced / Safest / Boldest choice',
+                'Brand Potential and Commitment Readiness scores',
+                'Domain Strength and preliminary trademark signals',
+                'Names to avoid and why',
+                'PDF report you can keep',
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-2 text-sm text-[#787774]">
+                  <span className="text-[#FF4F00] mt-0.5 shrink-0">—</span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Why not ChatGPT? */}
+          <div
+            className="p-4 space-y-2"
+            style={{ border: '1px solid var(--color-border)', borderRadius: 4 }}
+          >
+            <p className="mono text-[10px] font-bold uppercase tracking-widest text-[#787774]">
+              Why not just ChatGPT?
+            </p>
+            <p className="text-sm text-[#787774] leading-relaxed">
+              ChatGPT gives you ideas. Domain checkers show what is available. Namewright helps you{' '}
+              <strong style={{ color: 'var(--color-text-2)' }}>decide</strong> which names are worth
+              pursuing.
+            </p>
+          </div>
         </div>
 
         <div className="col-span-1 lg:col-span-7">
+          <p className="mono text-[11px] text-[#787774] mb-4">
+            Takes about 2 minutes. Your report is generated in under 90 seconds.
+          </p>
           <div className="card-container p-8 md:p-12 space-y-10">
+            {/* Stage 1 — What are you naming? */}
+            <p className="mono text-[10px] font-bold uppercase tracking-widest text-[#787774]">
+              1 — What are you naming?
+            </p>
+
             {/* 01 / Description & Name Type */}
             <div className="space-y-3">
               <label className="mono text-[10px] font-bold uppercase tracking-widest text-[#FF4F00]">
@@ -345,6 +415,13 @@ export function IntakeForm() {
                   )
                 })}
               </div>
+            </div>
+
+            {/* Stage 2 — What should it feel like? */}
+            <div className="border-t border-[#EAEAEA] pt-8">
+              <p className="mono text-[10px] font-bold uppercase tracking-widest text-[#787774] mb-8">
+                2 — What should it feel like?
+              </p>
             </div>
 
             {/* 02 / Personality */}
@@ -474,6 +551,13 @@ export function IntakeForm() {
               </div>
             </div>
 
+            {/* Stage 3 — What should we compare? */}
+            <div className="border-t border-[#EAEAEA] pt-8">
+              <p className="mono text-[10px] font-bold uppercase tracking-widest text-[#787774] mb-8">
+                3 — What should we compare?
+              </p>
+            </div>
+
             {/* 06 / Name ideas you're considering */}
             <div className="space-y-3">
               <label className="mono text-[10px] font-bold uppercase tracking-widest text-[#FF4F00]">
@@ -547,8 +631,8 @@ export function IntakeForm() {
                 <p className="mono text-[11px] text-red-500">{avoidNamesError}</p>
               ) : (
                 <p className="mono text-[11px] text-[#787774]">
-                  Add up to {CANDIDATE_NAME_MAX_COUNT} names to avoid generating — one per line or
-                  comma-separated.
+                  Add competitors, similar products, or names you do not want to resemble. We use
+                  this to assess similarity and category confusion.
                 </p>
               )}
             </div>
