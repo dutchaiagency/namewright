@@ -199,4 +199,28 @@ describe('POST /api/webhook — DB idempotency', () => {
       })
     )
   })
+
+  it('upserts normally when the ReportRecord exists but userId is null (unowned record)', async () => {
+    // userId: null means the record was created by generate/route.ts but the
+    // webhook never mapped it to a user. This is not an ownership conflict — it
+    // is the expected path on first webhook receipt for a record seeded at
+    // job-dispatch time.
+    mockPrisma.reportRecord.findUnique.mockResolvedValue({
+      id: 'report-abc',
+      userId: null,
+      createdAt: new Date(),
+    })
+    mockConstructEvent(makeEmailEvent())
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(200)
+    expect(mockPrisma.reportRecord.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'report-abc' },
+        update: expect.objectContaining({ userId: 'user-test' }),
+      })
+    )
+    expect(mockNotifySlack).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('conflict') })
+    )
+  })
 })

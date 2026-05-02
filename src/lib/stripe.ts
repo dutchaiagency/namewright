@@ -1,8 +1,11 @@
 import Stripe from 'stripe'
 
-let _stripe: Stripe | null = null
+// InstanceType<typeof Stripe> extracts the instance type from the callable
+// constructor — required under moduleResolution:node where the CJS re-export
+// wraps Stripe as a namespace (StripeConstructor), not a plain class.
+let _stripe: InstanceType<typeof Stripe> | null = null
 
-export default function stripe(): Stripe {
+export default function stripe(): InstanceType<typeof Stripe> {
   if (!_stripe) {
     const key = process.env.STRIPE_SECRET_KEY
     if (!key) throw new Error('STRIPE_SECRET_KEY env var is required')

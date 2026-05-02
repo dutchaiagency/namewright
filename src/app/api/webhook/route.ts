@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
-import type Stripe from 'stripe'
 import stripe from '@/lib/stripe'
 import { validateWebhookEnv } from '@/lib/env'
 import { notifySlack } from '@/lib/alerts'
@@ -40,7 +39,15 @@ export async function POST(req: Request) {
   log.info({ stripeEventId: event.id, eventType: event.type }, 'webhook event received')
 
   if (event.type === 'checkout.session.completed') {
-    const session = event.data.object as Stripe.Checkout.Session
+    const session = event.data.object as {
+      payment_status: string | null
+      metadata: Record<string, string> | null
+      id: string
+      customer_email: string | null
+      customer_details: { email: string | null } | null
+      amount_total: number | null
+      currency: string | null
+    }
 
     if (session.payment_status !== 'paid') {
       return NextResponse.json({ received: true })

@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { randomUUID, createHash } from 'crypto'
-import type Stripe from 'stripe'
 import stripe from '@/lib/stripe'
 import { getReportDetailed } from '@/lib/r2'
 import { prisma } from '@/lib/db'
@@ -34,10 +33,17 @@ function hashEmail(email: string): string {
   return createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 12)
 }
 
+type CheckoutSession = {
+  id: string
+  payment_status: string | null
+  metadata: Record<string, string> | null
+  customer_details: { email: string | null } | null
+}
+
 async function listPaidSessions(
   since: number
-): Promise<{ sessions: Stripe.Checkout.Session[]; truncated: boolean }> {
-  const sessions: Stripe.Checkout.Session[] = []
+): Promise<{ sessions: CheckoutSession[]; truncated: boolean }> {
+  const sessions: CheckoutSession[] = []
   let startingAfter: string | undefined
   let truncated = false
 
@@ -77,7 +83,7 @@ export async function GET(req: Request) {
   const startedAt = Date.now()
   const since = Math.floor(Date.now() / 1000) - LOOKBACK_SECONDS
 
-  let sessions: Stripe.Checkout.Session[] = []
+  let sessions: CheckoutSession[] = []
   let truncated = false
   try {
     ;({ sessions, truncated } = await listPaidSessions(since))

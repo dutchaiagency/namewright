@@ -24,16 +24,7 @@ jobs:
       - name: Security audit
         run: npm audit --audit-level=high
 
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Lint
-        run: npx eslint
-
-      - name: Test
-        run: npm test -- --ci
+      - name: CI
+        run: npm run ci
         env:
           SESSION_SECRET: ${{ secrets.SESSION_SECRET || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
-
-      - name: Build
-        run: npm run build
