@@ -1,10 +1,12 @@
 import { randomUUID } from 'crypto'
+import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import stripe from '@/lib/stripe'
 import { validateCheckoutEnv } from '@/lib/env'
 import { setAuthNonce } from '@/lib/kv'
 import { getReport } from '@/lib/r2'
+import { verifySession } from '@/lib/session'
 import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
 import { prisma } from '@/lib/db'
@@ -54,6 +56,61 @@ export async function POST(req: Request) {
 
   if (typeof reportId !== 'string' || !isValidUUID(reportId)) {
     return NextResponse.json({ error: 'Invalid reportId' }, { status: 400 })
+  }
+
+  const existing = await prisma.reportRecord
+    .findUnique({ where: { id: reportId } })
+    .catch((err: unknown) => {
+      logger.warn(
+        {
+          route: 'checkout',
+          reportId,
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'failed to look up ReportRecord; proceeding with checkout'
+      )
+      return null
+    })
+
+  if (existing && (existing.status === 'PAID' || existing.status === 'EMAIL_SENT')) {
+    const cookieStore = await cookies()
+    const token = cookieStore.get('session')?.value ?? ''
+    const session = await verifySession(token)
+
+    const isAuthorized =
+      (session?.kind === 'single_report' && session.reportId === reportId) ||
+      (session?.kind === 'user' && existing.userId !== null && existing.userId === session.userId)
+
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL
+    if (isAuthorized) {
+      logger.info(
+        {
+          route: 'checkout',
+          reportId,
+          sessionKind: session?.kind,
+          event: 'already_unlocked_redirect',
+        },
+        'report already unlocked; redirecting to results'
+      )
+      return NextResponse.json({ url: `${appUrl}/results?report_id=${reportId}` })
+    }
+
+    logger.warn(
+      {
+        route: 'checkout',
+        reportId,
+        hasSession: !!session,
+        event: 'already_unlocked_unauthorized',
+      },
+      'report already unlocked but caller is not authorized'
+    )
+    return NextResponse.json(
+      {
+        error:
+          'This report has already been unlocked. Please sign in or use your original access link to view it.',
+      },
+      { status: 409 }
+    )
   }
 
   const report = await getReport(reportId)
