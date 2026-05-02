@@ -3,6 +3,7 @@ export type SupportedTld = (typeof SUPPORTED_TLDS)[number]
 export const DEFAULT_TLDS: SupportedTld[] = ['com', 'io', 'co']
 
 export type DomainStatus = 'available' | 'taken' | 'likely taken' | 'for_sale' | 'uncertain'
+export type DomainConfidence = 'dns-only' | 'registry-confirmed' | 'multi-source'
 
 // Raw per-source signals captured during domain checking. Exposed to the
 // user as a "confidence matrix" so they see why a status is what it is,
@@ -20,6 +21,8 @@ export interface DomainAvailability {
   // confidence-matrix feature shipped won't have this. UI must handle
   // absence gracefully.
   tldSignals?: Record<string, DomainSignals>
+  // Optional — indicates how many sources contributed to each TLD status.
+  tldConfidence?: Record<string, DomainConfidence>
   alternates: string[]
 }
 

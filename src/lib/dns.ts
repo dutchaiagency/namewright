@@ -1,5 +1,11 @@
 import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
-import type { CandidateProposal, DomainAvailability, DomainSignals, DomainStatus } from './types'
+import type {
+  CandidateProposal,
+  DomainAvailability,
+  DomainConfidence,
+  DomainSignals,
+  DomainStatus,
+} from './types'
 import logger from './logger'
 
 type DnsResult = 'taken' | 'enotfound' | 'error' | 'parked'
@@ -169,8 +175,16 @@ export function aggregateDomainStatus(
   return 'uncertain'
 }
 
+export function computeDomainConfidence(rdap: LayerResult, dd: LayerResult): DomainConfidence {
+  const sourceCount = (rdap !== null ? 1 : 0) + (dd !== null ? 1 : 0)
+  if (sourceCount >= 2) return 'multi-source'
+  if (sourceCount === 1) return 'registry-confirmed'
+  return 'dns-only'
+}
+
 interface DomainCheck {
   status: DomainStatus
+  confidence: DomainConfidence
   signals: DomainSignals
 }
 
@@ -186,8 +200,9 @@ export async function checkDomain(hostname: string): Promise<DomainCheck> {
   const dd = wjResult.status === 'fulfilled' ? wjResult.value : null
 
   const status = aggregateDomainStatus(dns, rdap, dd)
-  logger.debug({ domain: hostname, dns, rdap, dd, status }, 'domain check')
-  return { status, signals: { dns, rdap, registrar: dd } }
+  const confidence = computeDomainConfidence(rdap, dd)
+  logger.debug({ domain: hostname, dns, rdap, dd, status, confidence }, 'domain check')
+  return { status, confidence, signals: { dns, rdap, registrar: dd } }
 }
 
 // Limits how many candidate hostnames are probed in parallel. Each hostname
@@ -253,6 +268,7 @@ export async function checkAllDomains(
     const availability: DomainAvailability = {
       tlds: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].status])),
       tldSignals: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].signals])),
+      tldConfidence: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].confidence])),
       alternates: [],
     }
     return { name: c.name, availability }

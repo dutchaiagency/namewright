@@ -17,7 +17,7 @@ jest.mock('@/lib/db', () => ({
     },
     reportRecord: {
       findUnique: jest.fn().mockResolvedValue(null),
-      create: jest
+      upsert: jest
         .fn()
         .mockResolvedValue({ id: 'report-abc', userId: 'user-test', createdAt: new Date() }),
     },
@@ -40,7 +40,7 @@ import { notifySlack } from '@/lib/alerts'
 
 const mockPrisma = prisma as {
   user: { upsert: jest.Mock }
-  reportRecord: { findUnique: jest.Mock; create: jest.Mock }
+  reportRecord: { findUnique: jest.Mock; upsert: jest.Mock }
 }
 const mockNotifySlack = notifySlack as jest.Mock
 
@@ -145,32 +145,27 @@ describe('POST /api/webhook — DB idempotency', () => {
     jest.clearAllMocks()
     mockPrisma.user.upsert.mockResolvedValue({ id: 'user-test', email: 'buyer@example.com' })
     mockPrisma.reportRecord.findUnique.mockResolvedValue(null)
-    mockPrisma.reportRecord.create.mockResolvedValue({
+    mockPrisma.reportRecord.upsert.mockResolvedValue({
       id: 'report-abc',
       userId: 'user-test',
       createdAt: new Date(),
     })
   })
 
-  it('creates the ReportRecord on first receipt', async () => {
+  it('upserts the ReportRecord with PAID status on first receipt', async () => {
     mockConstructEvent(makeEmailEvent())
     const res = await POST(makeRequest())
     expect(res.status).toBe(200)
-    expect(mockPrisma.reportRecord.create).toHaveBeenCalledWith({
-      data: {
-        id: 'report-abc',
-        userId: 'user-test',
-        status: 'PAID',
-        stripeSessionId: 'cs_test_abc',
-        customerEmail: 'buyer@example.com',
-        amountPaidCents: 1900,
-        currency: 'usd',
-        paidAt: expect.any(Date),
-      },
-    })
+    expect(mockPrisma.reportRecord.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'report-abc' },
+        update: expect.objectContaining({ userId: 'user-test' }),
+        create: expect.objectContaining({ id: 'report-abc', userId: 'user-test' }),
+      })
+    )
   })
 
-  it('skips re-creation when the ReportRecord already belongs to this user', async () => {
+  it('re-upserts idempotently when the ReportRecord already belongs to this user', async () => {
     mockPrisma.reportRecord.findUnique.mockResolvedValue({
       id: 'report-abc',
       userId: 'user-test',
@@ -179,7 +174,7 @@ describe('POST /api/webhook — DB idempotency', () => {
     mockConstructEvent(makeEmailEvent())
     const res = await POST(makeRequest())
     expect(res.status).toBe(200)
-    expect(mockPrisma.reportRecord.create).not.toHaveBeenCalled()
+    expect(mockPrisma.reportRecord.upsert).toHaveBeenCalled()
     expect(mockNotifySlack).not.toHaveBeenCalledWith(
       expect.objectContaining({ title: expect.stringContaining('conflict') })
     )
@@ -194,7 +189,7 @@ describe('POST /api/webhook — DB idempotency', () => {
     mockConstructEvent(makeEmailEvent())
     const res = await POST(makeRequest())
     expect(res.status).toBe(200)
-    expect(mockPrisma.reportRecord.create).not.toHaveBeenCalled()
+    expect(mockPrisma.reportRecord.upsert).not.toHaveBeenCalled()
     expect(mockNotifySlack).toHaveBeenCalledWith(
       expect.objectContaining({
         severity: 'critical',

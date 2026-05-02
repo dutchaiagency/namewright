@@ -44,19 +44,39 @@ export default async function MyReportsPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {user.reports.map((report) => (
-              <a
+              <div
                 key={report.id}
-                href={`/results?report_id=${report.id}`}
-                className="block p-6 bg-white border border-[#e5dccd] rounded-xl hover:border-[#b87333] transition-colors shadow-sm"
+                className="p-6 bg-white border border-[#e5dccd] rounded-xl shadow-sm flex flex-col gap-3"
               >
-                <div className="text-sm text-[#9c8a76] mb-2">
+                <div className="text-sm text-[#9c8a76]">
                   {new Date(report.createdAt).toLocaleDateString()}
+                  {report.candidateCount != null && (
+                    <span> &middot; {report.candidateCount} candidates</span>
+                  )}
                 </div>
                 <div className="font-serif text-xl font-medium text-[#1a1108]">
-                  Report {report.id.slice(0, 8)}
+                  {report.topPickName
+                    ? `Top pick: ${report.topPickName}`
+                    : `Report ${report.id.slice(0, 8)}`}
                 </div>
-                <div className="mt-4 text-[#FF4F00] text-sm font-medium">View Report &rarr;</div>
-              </a>
+                {report.summary && (
+                  <div className="text-sm text-[#5c4a36] line-clamp-2">{report.summary}</div>
+                )}
+                <div className="flex gap-4 mt-auto pt-2">
+                  <a
+                    href={`/results?report_id=${report.id}`}
+                    className="text-[#FF4F00] text-sm font-medium hover:underline"
+                  >
+                    View Report &rarr;
+                  </a>
+                  <a
+                    href={`/api/report/${report.id}/pdf`}
+                    className="text-sm font-medium text-[#9c8a76] hover:text-[#1a1108] hover:underline"
+                  >
+                    Download PDF
+                  </a>
+                </div>
+              </div>
             ))}
           </div>
         )}

@@ -71,7 +71,7 @@ export function FreePreview({
           Preview of your naming decision report
         </p>
         {candidates.map((c, i) => (
-          <CandidateRow key={c.name} c={c} index={i} previewLocked={i > 0} />
+          <CandidateRow key={c.name} c={c} previewLocked={i > 0} />
         ))}
         {totalCount > candidates.length && (
           <p className="mono text-[11px] mt-4" style={{ color: 'var(--color-text-4)' }}>

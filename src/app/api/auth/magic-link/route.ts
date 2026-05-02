@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
-import { randomUUID } from 'crypto'
+import { randomBytes } from 'crypto'
 import { setMagicLink } from '@/lib/kv'
 import { prisma } from '@/lib/db'
 import { sendMagicLinkEmail } from '@/lib/email'
+import logger from '@/lib/logger'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     const user = await prisma.user.findUnique({ where: { email: normalizedEmail } })
 
     if (user) {
-      const token = randomUUID()
+      const token = randomBytes(32).toString('base64url')
       await setMagicLink(token, normalizedEmail)
 
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
@@ -30,7 +31,11 @@ export async function POST(req: Request) {
 
     // Always return success even if user doesn't exist, to prevent email enumeration
     return NextResponse.json({ success: true })
-  } catch {
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+  } catch (err) {
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err), route: 'magic-link' },
+      'magic-link request failed'
+    )
+    return NextResponse.json({ success: true })
   }
 }

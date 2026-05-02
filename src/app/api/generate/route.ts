@@ -4,6 +4,7 @@ import { validateGenerationEnv } from '@/lib/env'
 import { verifyTurnstile } from '@/lib/turnstile'
 import { inngest } from '@/inngest/client'
 import { setJobStatus, checkAndIncrementDailyQuota } from '@/lib/kv'
+import { prisma } from '@/lib/db'
 import logger from '@/lib/logger'
 import {
   SUPPORTED_TLDS,
@@ -248,6 +249,8 @@ export async function POST(req: Request) {
     // startedAt is set here (not in the Inngest worker) so the timeout clock
     // begins even if the worker never picks up the job.
     await setJobStatus(jobId, { status: 'pending', startedAt })
+
+    await prisma.reportRecord.create({ data: { id: reportId } })
 
     await inngest.send({
       name: 'report.generate',

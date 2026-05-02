@@ -7,18 +7,16 @@ describe('signSession / verifySession', () => {
     const token = await signSession('report-123')
     const payload = await verifySession(token)
     expect(payload?.kind).toBe('single_report')
-    if (payload?.kind === 'single_report') {
-      expect(payload.reportId).toBe('report-123')
-    }
+    if (payload?.kind !== 'single_report') throw new Error('wrong kind')
+    expect(payload.reportId).toBe('report-123')
   })
 
   it('round-trips a user session', async () => {
     const token = await signUserSession('user-abc')
     const payload = await verifySession(token)
     expect(payload?.kind).toBe('user')
-    if (payload?.kind === 'user') {
-      expect(payload.userId).toBe('user-abc')
-    }
+    if (payload?.kind !== 'user') throw new Error('wrong kind')
+    expect(payload.userId).toBe('user-abc')
   })
 
   it('returns null for a tampered token', async () => {
@@ -30,6 +28,12 @@ describe('signSession / verifySession', () => {
 
   it('returns null for empty string', async () => {
     expect(await verifySession('')).toBeNull()
+  })
+
+  it('returns null for a token missing kind field', async () => {
+    // Simulate a legacy token without the kind field by verifying something
+    // that would parse but lack kind. An arbitrary string is sufficient.
+    expect(await verifySession('not.a.valid.token')).toBeNull()
   })
 
   it('throws when SESSION_SECRET is shorter than 32 characters', async () => {

@@ -20,8 +20,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  // Auth gate mirrors /results: a userId cookie must own the report via
-  // ReportRecord; a single-report cookie must match the requested reportId.
+  // Auth gate mirrors /results: a user session must own the report via
+  // ReportRecord; a single-report session must match the requested reportId.
   let authorized = false
   if (session.kind === 'user') {
     const { prisma } = await import('@/lib/db')

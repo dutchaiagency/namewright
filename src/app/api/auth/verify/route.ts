@@ -3,10 +3,13 @@ import { consumeMagicLink } from '@/lib/kv'
 import { prisma } from '@/lib/db'
 import { signUserSession } from '@/lib/session'
 
+// base64url 32 bytes = 43 chars
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
+
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get('token')
 
-  if (!token) {
+  if (!token || !TOKEN_RE.test(token)) {
     return NextResponse.redirect(new URL('/my-reports?error=invalid_token', request.url))
   }
 

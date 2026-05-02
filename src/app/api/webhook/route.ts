@@ -120,9 +120,10 @@ export async function POST(req: Request) {
     // Email delivery is still gated on reportEmail above; mappingEmail is only
     // used for DB association and is never emailed here.
     const mappingEmail = reportEmail || session.customer_details?.email || null
+    const finalStatus = emailSent ? 'EMAIL_SENT' : 'PAID'
     if (mappingEmail) {
-      // Two-step so Stripe retries are idempotent. Nested create in a single
-      // upsert would throw a unique-constraint error on the second delivery.
+      // Two-step so Stripe retries are idempotent. Upsert user first, then
+      // upsert the report record — safe to replay on Stripe webhook retries.
       try {
         const user = await prisma.user.upsert({
           where: { email: mappingEmail.toLowerCase() },
@@ -131,35 +132,37 @@ export async function POST(req: Request) {
         })
 
         const existingReport = await prisma.reportRecord.findUnique({ where: { id: reportId } })
-        if (existingReport) {
-          if (existingReport.userId === user.id) {
-            log.info(
-              { mappingEmail, reportId },
-              'ReportRecord already mapped to this user — idempotent retry'
-            )
-          } else {
-            log.error(
-              { reportId, existingUserId: existingReport.userId, newUserId: user.id },
-              'CRITICAL: ReportRecord ownership conflict on webhook retry'
-            )
-            await notifySlack({
-              severity: 'critical',
-              title: 'Report ownership conflict on webhook retry',
-              details: {
-                reportId,
-                existingUserId: existingReport.userId,
-                newUserId: user.id,
-                mappingEmail,
-              },
-              requestId,
-            })
-          }
+        if (existingReport?.userId && existingReport.userId !== user.id) {
+          log.error(
+            { reportId, existingUserId: existingReport.userId, newUserId: user.id },
+            'CRITICAL: ReportRecord ownership conflict on webhook retry'
+          )
+          await notifySlack({
+            severity: 'critical',
+            title: 'Report ownership conflict on webhook retry',
+            details: {
+              reportId,
+              existingUserId: existingReport.userId,
+              newUserId: user.id,
+            },
+            requestId,
+          })
         } else {
-          await prisma.reportRecord.create({
-            data: {
+          await prisma.reportRecord.upsert({
+            where: { id: reportId },
+            update: {
+              userId: user.id,
+              status: finalStatus,
+              stripeSessionId: session.id,
+              customerEmail: mappingEmail.toLowerCase(),
+              amountPaidCents: session.amount_total ?? null,
+              currency: session.currency ?? null,
+              paidAt: new Date(),
+            },
+            create: {
               id: reportId,
               userId: user.id,
-              status: 'PAID',
+              status: finalStatus,
               stripeSessionId: session.id,
               customerEmail: mappingEmail.toLowerCase(),
               amountPaidCents: session.amount_total ?? null,
@@ -167,11 +170,11 @@ export async function POST(req: Request) {
               paidAt: new Date(),
             },
           })
-          log.info({ mappingEmail, reportId }, 'Successfully mapped report to user in DB')
+          log.info({ reportId }, 'Successfully mapped report to user in DB')
         }
       } catch (dbErr) {
         log.error(
-          { err: dbErr instanceof Error ? dbErr.message : String(dbErr), reportId, mappingEmail },
+          { err: dbErr instanceof Error ? dbErr.message : String(dbErr), reportId },
           'Failed to map report to user in DB'
         )
       }

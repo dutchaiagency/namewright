@@ -17,6 +17,7 @@ import {
 import { type TrademarkRisk, RISK_RANK } from './types'
 import { checkAllEuipoTrademarks, shouldQueryEuipo } from './euipo'
 import { checkAllDomains, checkDomain } from './dns'
+import { providerCaveatForGeography } from './geography'
 import { isFlagEnabled } from './flags'
 import { logAnthropicUsage, logProviderUsage } from './cost'
 import logger from './logger'
@@ -2064,10 +2065,9 @@ export async function generateReport(
       caveats.push(
         'Most domain checks relied on DNS-only signals; registry and registrar sources were unavailable.'
       )
-    report.providerCaveat =
-      caveats.length > 0
-        ? `Some data sources were unavailable during this run — readiness signals may be lower-confidence. ${caveats.join(' ')} Verify shortlisted names directly before committing.`
-        : null
+    const geoCaveat = providerCaveatForGeography(req.geography)
+    if (geoCaveat) caveats.push(geoCaveat)
+    report.providerCaveat = caveats.length > 0 ? caveats.join(' ') : null
 
     return report
   } catch (err) {

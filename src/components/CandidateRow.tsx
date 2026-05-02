@@ -25,7 +25,6 @@ export function CandidateRow({
   topPick,
 }: {
   c: Candidate | PreviewCandidate
-  index: number
   previewLocked?: boolean
   topPick?: { reasoning: string; nextSteps: string }
 }) {
@@ -257,6 +256,11 @@ export function CandidateRow({
             <div className="flex gap-1.5">
               {Object.entries(c.domains.tlds).map(([tld, status]) => {
                 const signals = c.domains.tldSignals?.[tld]
+                const confidence = c.domains.tldConfidence?.[tld]
+                const displayLabel =
+                  status === 'available' && confidence === 'dns-only'
+                    ? 'Likely available'
+                    : formatDomainStatus(status)
                 if (signals) {
                   return (
                     <div key={tld} className="flex-1 relative group">
@@ -269,7 +273,7 @@ export function CandidateRow({
                         .{tld}
                       </div>
                       <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#111111] text-white text-[9px] mono px-2 py-1 rounded-sm whitespace-nowrap z-10">
-                        .{tld}: {formatDomainStatus(status)}
+                        .{tld}: {displayLabel}
                       </div>
                     </div>
                   )
@@ -293,7 +297,7 @@ export function CandidateRow({
                       .{tld}
                     </div>
                     <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#111111] text-white text-[9px] mono px-2 py-1 rounded-sm whitespace-nowrap z-10">
-                      .{tld}: {formatDomainStatus(status)}
+                      .{tld}: {displayLabel}
                     </div>
                   </div>
                 )

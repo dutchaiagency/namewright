@@ -3,6 +3,7 @@ import { inngest } from './client'
 import { generateReport, getErrorStage } from '@/lib/anthropic'
 import { saveReport, saveReportPdf } from '@/lib/r2'
 import { getJobStatus, setJobStatus } from '@/lib/kv'
+import { prisma } from '@/lib/db'
 import { notifySlack } from '@/lib/alerts'
 import { ReportPdfDocument } from '@/components/ReportPdfDocument'
 import Anthropic from '@anthropic-ai/sdk'
@@ -106,6 +107,18 @@ export const generateReportJob = inngest.createFunction(
         await setJobStatus(jobId, { status: 'failed', error: userError })
       })
 
+      await prisma.reportRecord
+        .update({
+          where: { id: reportId },
+          data: { status: 'FAILED', errorReason: userError },
+        })
+        .catch((dbErr: unknown) => {
+          log.warn(
+            { err: dbErr instanceof Error ? dbErr.message : String(dbErr) },
+            'failed to update lifecycle status to FAILED after generate error'
+          )
+        })
+
       throw err
     }
 
@@ -114,6 +127,22 @@ export const generateReportJob = inngest.createFunction(
       await step.run('save-report', async () => {
         log.info({ event: 'step_started', step: 'save-report' }, 'step started')
         await saveReport(reportId, report)
+        await prisma.reportRecord.upsert({
+          where: { id: reportId },
+          update: {
+            status: 'READY_FOR_PREVIEW',
+            summary: report.summary,
+            topPickName: report.topPicks[0]?.name ?? null,
+            candidateCount: report.candidates.length,
+          },
+          create: {
+            id: reportId,
+            status: 'READY_FOR_PREVIEW',
+            summary: report.summary,
+            topPickName: report.topPicks[0]?.name ?? null,
+            candidateCount: report.candidates.length,
+          },
+        })
       })
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err)
@@ -131,6 +160,18 @@ export const generateReportJob = inngest.createFunction(
           error: 'Failed to save report. Please try again.',
         })
       })
+
+      await prisma.reportRecord
+        .update({
+          where: { id: reportId },
+          data: { status: 'FAILED', errorReason: errMsg },
+        })
+        .catch((dbErr: unknown) => {
+          log.warn(
+            { err: dbErr instanceof Error ? dbErr.message : String(dbErr) },
+            'failed to update lifecycle status to FAILED after save error'
+          )
+        })
 
       throw err
     }

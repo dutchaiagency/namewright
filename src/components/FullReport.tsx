@@ -431,7 +431,7 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
                   className="reveal-item"
                   style={{ animationDelay: `${(i + 2) * 100}ms` }}
                 >
-                  <CandidateRow c={c} index={i} topPick={topPickByName.get(c.name)} />
+                  <CandidateRow c={c} topPick={topPickByName.get(c.name)} />
                 </div>
               ))}
               {usable.length === 0 && (
@@ -465,7 +465,7 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
                           animationDelay: `${(report.topPicks.length + usable.length + i + 2) * 100}ms`,
                         }}
                       >
-                        <CandidateRow c={c} index={usable.length + i} />
+                        <CandidateRow c={c} />
                       </div>
                     ))}
                   </div>
@@ -587,10 +587,10 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
       <section className="mb-6">
         <p className="text-xs ink-softer leading-relaxed mb-2">
           <strong style={{ color: 'var(--color-text-3)' }}>
-            This report expires 7 days after generation.
+            This browser session expires after 7 days.
           </strong>{' '}
-          Download a copy now — once expired, this link will no longer work. If you opted in to
-          receive an email copy at checkout, your full report is in your inbox.
+          Your report file remains available through your account if your email was captured at
+          checkout. Download a copy now for safekeeping.
         </p>
         <p className="text-xs ink-softer leading-relaxed">
           Questions about anything in this report? Email{' '}

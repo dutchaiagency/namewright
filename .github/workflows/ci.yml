@@ -31,6 +31,9 @@ jobs:
         run: npx eslint
 
       - name: Test
-        run: npm test -- --ci --forceExit
+        run: npm test -- --ci
         env:
           SESSION_SECRET: ${{ secrets.SESSION_SECRET || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
+
+      - name: Build
+        run: npm run build

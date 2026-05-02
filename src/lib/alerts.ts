@@ -28,12 +28,26 @@ const SEVERITY_EMOJI: Record<AlertSeverity, string> = {
   info: ':information_source:',
 }
 
+function redactDetails(value: unknown): unknown {
+  if (typeof value === 'string' && value.includes('@')) return '[redacted-email]'
+  if (Array.isArray(value)) return value.map(redactDetails)
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, redactDetails(v)])
+    )
+  }
+  return value
+}
+
 export async function notifySlack(opts: NotifySlackOpts): Promise<void> {
   const url = process.env.SLACK_ALERT_WEBHOOK_URL
   if (!url) return
 
-  const detailsBlock = opts.details
-    ? '\n```' + JSON.stringify(opts.details, null, 2).slice(0, 2000) + '```'
+  const safeDetails = opts.details
+    ? (redactDetails(opts.details) as Record<string, unknown>)
+    : undefined
+  const detailsBlock = safeDetails
+    ? '\n```' + JSON.stringify(safeDetails, null, 2).slice(0, 2000) + '```'
     : ''
   const requestIdLine = opts.requestId ? `\n_requestId: \`${opts.requestId}\`_` : ''
   const text = `${SEVERITY_EMOJI[opts.severity]} *${opts.title}*${requestIdLine}${detailsBlock}`

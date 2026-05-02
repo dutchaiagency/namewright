@@ -14,6 +14,13 @@ jest.mock('@/lib/env', () => ({
   validateEnv: jest.fn(),
   validateGenerationEnv: jest.fn(),
 }))
+jest.mock('@/lib/db', () => ({
+  prisma: {
+    reportRecord: {
+      create: jest.fn().mockResolvedValue({}),
+    },
+  },
+}))
 
 import { inngest } from '@/inngest/client'
 import { setJobStatus, checkAndIncrementDailyQuota } from '@/lib/kv'

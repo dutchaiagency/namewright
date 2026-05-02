@@ -27,3 +27,14 @@ const FALLBACK_OFFICES = GEOGRAPHY_TO_OFFICES['Global']
 export function officesForGeography(geography: string): string[] {
   return GEOGRAPHY_TO_OFFICES[geography] ?? FALLBACK_OFFICES
 }
+
+const GEOGRAPHY_PROVIDER_CAVEATS: Partial<Record<string, string>> = {
+  'Australia / APAC':
+    'Trademark screening for Australia/APAC checks WIPO Madrid and USPTO signals. Direct IP Australia, CNIPA, JPO, and IPOS registry coverage is not yet included.',
+  'China / Asia':
+    'Trademark screening for China/Asia checks WIPO Madrid and USPTO signals. Direct CNIPA, JPO, and IPOS registry coverage is not yet included.',
+}
+
+export function providerCaveatForGeography(geography: string): string | undefined {
+  return GEOGRAPHY_PROVIDER_CAVEATS[geography]
+}
