@@ -19,6 +19,7 @@ export function validateGenerationEnv(): void {
     'KV_REST_API_URL',
     'KV_REST_API_TOKEN',
     'NEXT_PUBLIC_APP_URL',
+    'DATABASE_URL',
     'R2_ACCESS_KEY_ID',
     'R2_SECRET_ACCESS_KEY',
     'R2_BUCKET_NAME',
@@ -32,6 +33,7 @@ export function validateCheckoutEnv(): void {
     'KV_REST_API_URL',
     'KV_REST_API_TOKEN',
     'NEXT_PUBLIC_APP_URL',
+    'DATABASE_URL',
   ])
 }
 
@@ -46,6 +48,7 @@ export function validateAuthEnv(): void {
     'KV_REST_API_TOKEN',
     'SESSION_SECRET',
     'NEXT_PUBLIC_APP_URL',
+    'DATABASE_URL',
   ])
 }
 

@@ -1,4 +1,4 @@
-import { validateEnv } from '@/lib/env'
+import { validateAuthEnv, validateCheckoutEnv, validateEnv, validateGenerationEnv } from '@/lib/env'
 
 const BASE_ENV: Record<string, string> = {
   ANTHROPIC_API_KEY: 'sk-test',
@@ -74,6 +74,48 @@ describe('validateEnv', () => {
   it('throws when ANTHROPIC_API_KEY is missing', () => {
     withEnv({ ANTHROPIC_API_KEY: undefined }, () => {
       expect(() => validateEnv()).toThrow(/ANTHROPIC_API_KEY/)
+    })
+  })
+})
+
+describe('validateGenerationEnv', () => {
+  it('passes when required vars including DATABASE_URL are set', () => {
+    withEnv({}, () => {
+      expect(() => validateGenerationEnv()).not.toThrow()
+    })
+  })
+
+  it('throws when DATABASE_URL is missing', () => {
+    withEnv({ DATABASE_URL: undefined }, () => {
+      expect(() => validateGenerationEnv()).toThrow(/DATABASE_URL/)
+    })
+  })
+})
+
+describe('validateCheckoutEnv', () => {
+  it('passes when required vars including DATABASE_URL are set', () => {
+    withEnv({}, () => {
+      expect(() => validateCheckoutEnv()).not.toThrow()
+    })
+  })
+
+  it('throws when DATABASE_URL is missing', () => {
+    withEnv({ DATABASE_URL: undefined }, () => {
+      expect(() => validateCheckoutEnv()).toThrow(/DATABASE_URL/)
+    })
+  })
+})
+
+describe('validateAuthEnv', () => {
+  it('passes when required vars including DATABASE_URL are set', () => {
+    withEnv({}, () => {
+      expect(() => validateAuthEnv()).not.toThrow()
+    })
+  })
+
+  it('throws when DATABASE_URL is missing', () => {
+    withEnv({ DATABASE_URL: undefined }, () => {
+      expect(() => validateAuthEnv()).toThrow(/DATABASE_URL/)
     })
   })
 })
