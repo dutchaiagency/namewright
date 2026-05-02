@@ -108,9 +108,10 @@ export const generateReportJob = inngest.createFunction(
       })
 
       await prisma.reportRecord
-        .update({
+        .upsert({
           where: { id: reportId },
-          data: { status: 'FAILED', errorReason: userError },
+          update: { status: 'FAILED', errorReason: userError },
+          create: { id: reportId, status: 'FAILED', errorReason: userError },
         })
         .catch((dbErr: unknown) => {
           log.warn(
@@ -162,9 +163,10 @@ export const generateReportJob = inngest.createFunction(
       })
 
       await prisma.reportRecord
-        .update({
+        .upsert({
           where: { id: reportId },
-          data: { status: 'FAILED', errorReason: errMsg },
+          update: { status: 'FAILED', errorReason: errMsg },
+          create: { id: reportId, status: 'FAILED', errorReason: errMsg },
         })
         .catch((dbErr: unknown) => {
           log.warn(

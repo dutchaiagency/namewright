@@ -19,6 +19,14 @@ jest.mock('@/lib/kv', () => ({
 jest.mock('@/lib/r2', () => ({
   getReport: jest.fn(),
 }))
+jest.mock('@/lib/db', () => ({
+  prisma: {
+    reportRecord: {
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+  },
+}))
 
 import { NextRequest } from 'next/server'
 import { cookies } from 'next/headers'
@@ -26,6 +34,7 @@ import stripe from '@/lib/stripe'
 import { signSession, verifySession } from '@/lib/session'
 import { consumeAuthNonce } from '@/lib/kv'
 import { getReport } from '@/lib/r2'
+import { prisma } from '@/lib/db'
 import { GET } from '@/app/api/auth/route'
 
 const BASE_URL = 'http://localhost:3000'
@@ -44,7 +53,11 @@ function mockStripeSession(overrides: object = {}) {
       sessions: {
         retrieve: jest.fn().mockResolvedValue({
           payment_status: 'paid',
-          metadata: { reportId: REPORT_ID },
+          metadata: { reportId: REPORT_ID, reportEmail: 'buyer@example.com' },
+          customer_details: { email: 'buyer@example.com' },
+          amount_total: 1900,
+          currency: 'usd',
+          id: 'cs_test_abc',
           ...overrides,
         }),
       },
@@ -63,8 +76,9 @@ describe('GET /api/auth', () => {
       topPicks: [],
       recommendation: '',
     })
-    // Default: nonce is valid. Individual tests override for the rejection paths.
     ;(consumeAuthNonce as jest.Mock).mockReset().mockResolvedValue(true)
+    ;(prisma.reportRecord.updateMany as jest.Mock).mockReset().mockResolvedValue({ count: 1 })
+    ;(prisma.reportRecord.createMany as jest.Mock).mockReset().mockResolvedValue({ count: 1 })
   })
 
   it('sets HttpOnly session cookie and redirects to /results on valid paid session', async () => {
@@ -165,11 +179,11 @@ describe('GET /api/auth', () => {
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 
-  it('does not overwrite an existing user session cookie on paid checkout', async () => {
+  it('maps ReportRecord ownership and does not overwrite session when user is already signed in', async () => {
     mockStripeSession()
     ;(verifySession as jest.Mock).mockResolvedValue({
       kind: 'user',
-      userId: 'existing-user',
+      userId: 'existing-user-id',
       iat: 0,
       exp: 9999999999,
     })
@@ -181,6 +195,86 @@ describe('GET /api/auth', () => {
     expect(res.headers.get('location')).toContain(`/results?report_id=${REPORT_ID}`)
     expect(signSession).not.toHaveBeenCalled()
     expect(res.headers.get('set-cookie')).toBeNull()
+    // Advances non-EMAIL_SENT records to PAID with full ownership
+    expect(prisma.reportRecord.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: REPORT_ID, status: { not: 'EMAIL_SENT' } },
+        data: expect.objectContaining({
+          userId: 'existing-user-id',
+          status: 'PAID',
+          stripeSessionId: 'cs_test_abc',
+        }),
+      })
+    )
+    // Creates a record if none exists yet
+    expect(prisma.reportRecord.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({ id: REPORT_ID, userId: 'existing-user-id', status: 'PAID' }),
+        ]),
+        skipDuplicates: true,
+      })
+    )
+  })
+
+  it('preserves EMAIL_SENT status and only sets ownership fields when webhook already fired', async () => {
+    mockStripeSession()
+    ;(verifySession as jest.Mock).mockResolvedValue({
+      kind: 'user',
+      userId: 'existing-user-id',
+      iat: 0,
+      exp: 9999999999,
+    })
+
+    const res = await GET(
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
+    )
+    expect(res.status).toBe(307)
+    // EMAIL_SENT update sets ownership only (no status field)
+    expect(prisma.reportRecord.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: REPORT_ID, status: 'EMAIL_SENT' },
+        data: expect.objectContaining({ userId: 'existing-user-id' }),
+      })
+    )
+    // Confirm EMAIL_SENT update does NOT include a status override
+    const emailSentCall = (prisma.reportRecord.updateMany as jest.Mock).mock.calls.find(
+      ([arg]: [{ where: { status?: string } }]) => arg.where?.status === 'EMAIL_SENT'
+    )
+    expect(emailSentCall).toBeDefined()
+    expect(emailSentCall![0].data).not.toHaveProperty('status')
+  })
+
+  it('does not call prisma when buyer is not signed in', async () => {
+    mockStripeSession()
+    // verifySession returns null by default (unauthenticated)
+
+    const res = await GET(
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
+    )
+    expect(res.status).toBe(307)
+    expect(prisma.reportRecord.updateMany).not.toHaveBeenCalled()
+    expect(prisma.reportRecord.createMany).not.toHaveBeenCalled()
+    expect(signSession).toHaveBeenCalledWith(REPORT_ID)
+  })
+
+  it('redirects to /payment/recovery when the DB write fails for a signed-in user', async () => {
+    mockStripeSession()
+    ;(verifySession as jest.Mock).mockResolvedValue({
+      kind: 'user',
+      userId: 'existing-user-id',
+      iat: 0,
+      exp: 9999999999,
+    })
+    ;(prisma.reportRecord.updateMany as jest.Mock).mockRejectedValue(new Error('DB error'))
+
+    const res = await GET(
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
+    )
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toContain(
+      `/payment/recovery?report_id=${REPORT_ID}&reason=db-mapping-failed`
+    )
   })
 
   it('overwrites an existing single_report session when a new report is purchased', async () => {

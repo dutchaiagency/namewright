@@ -12,10 +12,19 @@ jest.mock('@/lib/kv', () => ({
 jest.mock('@/lib/r2', () => ({
   getReport: jest.fn(),
 }))
+jest.mock('@/lib/db', () => ({
+  prisma: {
+    reportRecord: {
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+  },
+}))
 
 import stripe from '@/lib/stripe'
 import { setAuthNonce } from '@/lib/kv'
 import { getReport } from '@/lib/r2'
+import { prisma } from '@/lib/db'
 import { POST } from '@/app/api/checkout/route'
 
 process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000'
@@ -37,6 +46,8 @@ describe('POST /api/checkout', () => {
   beforeEach(() => {
     ;(setAuthNonce as jest.Mock).mockReset().mockResolvedValue(undefined)
     ;(getReport as jest.Mock).mockReset().mockResolvedValue(STUB_REPORT)
+    ;(prisma.reportRecord.updateMany as jest.Mock).mockReset().mockResolvedValue({ count: 1 })
+    ;(prisma.reportRecord.createMany as jest.Mock).mockReset().mockResolvedValue({ count: 1 })
   })
 
   it('creates a Stripe session and returns the URL', async () => {
@@ -191,5 +202,84 @@ describe('POST /api/checkout', () => {
     })
     const res = await POST(req)
     expect(res.status).toBe(502)
+  })
+
+  it('marks ReportRecord as CHECKOUT_STARTED after session creation', async () => {
+    mockStripeCreate({ url: 'https://checkout.stripe.com/pay/cs_test_abc' })
+
+    const req = new Request('http://localhost/api/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        reportId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+        reportEmail: 'buyer@example.com',
+      }),
+    })
+
+    const res = await POST(req)
+    expect(res.status).toBe(200)
+    expect(prisma.reportRecord.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+          status: expect.objectContaining({ notIn: ['PAID', 'EMAIL_SENT'] }),
+        }),
+        data: expect.objectContaining({
+          status: 'CHECKOUT_STARTED',
+          stripeSessionId: 'cs_test_abc',
+          customerEmail: 'buyer@example.com',
+        }),
+      })
+    )
+    expect(prisma.reportRecord.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+            status: 'CHECKOUT_STARTED',
+          }),
+        ]),
+        skipDuplicates: true,
+      })
+    )
+  })
+
+  it('does not downgrade PAID or EMAIL_SENT records on second checkout attempt', async () => {
+    mockStripeCreate({ url: 'https://checkout.stripe.com/pay/cs_test_abc' })
+    // updateMany with notIn guard returns 0 (terminal state, skipped)
+    ;(prisma.reportRecord.updateMany as jest.Mock).mockResolvedValue({ count: 0 })
+
+    const req = new Request('http://localhost/api/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reportId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' }),
+    })
+
+    const res = await POST(req)
+    expect(res.status).toBe(200)
+    // The route always calls updateMany with the notIn guard, not upsert
+    expect(prisma.reportRecord.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: expect.objectContaining({ notIn: ['PAID', 'EMAIL_SENT'] }),
+        }),
+      })
+    )
+  })
+
+  it('proceeds and returns URL even if DB write fails', async () => {
+    mockStripeCreate({ url: 'https://checkout.stripe.com/pay/cs_test_abc' })
+    ;(prisma.reportRecord.updateMany as jest.Mock).mockRejectedValue(new Error('DB down'))
+
+    const req = new Request('http://localhost/api/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reportId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' }),
+    })
+
+    const res = await POST(req)
+    const json = await res.json()
+    expect(res.status).toBe(200)
+    expect(json.url).toBe('https://checkout.stripe.com/pay/cs_test_abc')
   })
 })

@@ -7,6 +7,7 @@ import { setAuthNonce } from '@/lib/kv'
 import { getReport } from '@/lib/r2'
 import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
+import { prisma } from '@/lib/db'
 
 // Light server-side email check. Stripe's own validation runs again at
 // checkout time; we just want to reject obvious garbage before storing it
@@ -121,6 +122,38 @@ export async function POST(req: Request) {
   }
 
   await setAuthNonce(session.id, nonce)
+
+  // Update non-terminal records to CHECKOUT_STARTED; create new records if none exist.
+  // Terminal paid states (PAID, EMAIL_SENT) are never downgraded — a second checkout
+  // attempt on an already-paid report must not corrupt the payment lineage.
+  await prisma.reportRecord
+    .updateMany({
+      where: { id: reportId, status: { notIn: ['PAID', 'EMAIL_SENT'] } },
+      data: { status: 'CHECKOUT_STARTED', stripeSessionId: session.id, customerEmail: reportEmail },
+    })
+    .then(() =>
+      prisma.reportRecord.createMany({
+        data: [
+          {
+            id: reportId,
+            status: 'CHECKOUT_STARTED',
+            stripeSessionId: session.id,
+            customerEmail: reportEmail,
+          },
+        ],
+        skipDuplicates: true,
+      })
+    )
+    .catch((dbErr: unknown) => {
+      logger.warn(
+        {
+          route: 'checkout',
+          reportId,
+          err: dbErr instanceof Error ? dbErr.message : String(dbErr),
+        },
+        'failed to mark CHECKOUT_STARTED in DB'
+      )
+    })
 
   // Log the Stripe account the session was created under. Derived from the
   // key's encoded account suffix — see accountIdFromKey above for the

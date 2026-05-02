@@ -47,6 +47,14 @@ const PAID_SESSION = {
   customer_details: { email: 'buyer@example.com' },
 }
 
+// Full shape returned by the updated findUnique select
+const HEALTHY_DB_RECORD = {
+  id: 'report-abc',
+  userId: 'user-1',
+  status: 'PAID',
+  stripeSessionId: 'cs_test_1',
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
 })
@@ -57,10 +65,10 @@ describe('GET /api/cron/stripe-reconcile', () => {
     expect(res.status).toBe(401)
   })
 
-  it('reports zero critical when report exists in both R2 and Postgres', async () => {
+  it('reports zero critical when report exists in both R2 and Postgres with correct state', async () => {
     mockSessions([PAID_SESSION])
     mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
-    mockFindUnique.mockResolvedValue({ id: 'report-abc', userId: 'user-1', createdAt: new Date() })
+    mockFindUnique.mockResolvedValue(HEALTHY_DB_RECORD)
 
     const res = await GET(makeRequest())
     const json = await res.json()
@@ -73,7 +81,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
   it('flags critical when session is missing from R2', async () => {
     mockSessions([PAID_SESSION])
     mockGetReport.mockResolvedValue(null)
-    mockFindUnique.mockResolvedValue({ id: 'report-abc', userId: 'user-1', createdAt: new Date() })
+    mockFindUnique.mockResolvedValue(HEALTHY_DB_RECORD)
 
     const res = await GET(makeRequest())
     const json = await res.json()
@@ -136,5 +144,91 @@ describe('GET /api/cron/stripe-reconcile', () => {
     const json = await res.json()
     expect(json.sessionsChecked).toBe(0)
     expect(json.critical).toBe(0)
+  })
+
+  it('flags critical when dbRecord exists but userId is null and email is available', async () => {
+    mockSessions([PAID_SESSION])
+    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockFindUnique.mockResolvedValue({
+      id: 'report-abc',
+      userId: null,
+      status: 'READY_FOR_PREVIEW',
+      stripeSessionId: null,
+    })
+
+    const res = await GET(makeRequest())
+    const json = await res.json()
+    expect(json.critical).toBe(1)
+    expect(mockNotifySlack).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'critical',
+        details: expect.objectContaining({
+          critical: expect.arrayContaining([expect.objectContaining({ nullOwnership: true })]),
+        }),
+      })
+    )
+  })
+
+  it('flags critical when stripeSessionId in DB does not match Stripe session', async () => {
+    mockSessions([PAID_SESSION])
+    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockFindUnique.mockResolvedValue({
+      id: 'report-abc',
+      userId: 'user-1',
+      status: 'PAID',
+      stripeSessionId: 'cs_test_DIFFERENT',
+    })
+
+    const res = await GET(makeRequest())
+    const json = await res.json()
+    expect(json.critical).toBe(1)
+    expect(mockNotifySlack).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'critical',
+        details: expect.objectContaining({
+          critical: expect.arrayContaining([expect.objectContaining({ sessionMismatch: true })]),
+        }),
+      })
+    )
+  })
+
+  it('flags a FAILED record as badStatus but does not count it as critical', async () => {
+    // badStatus only fires on FAILED — a terminal state after a paid session.
+    // It is surfaced in the missing list for operator visibility but is not
+    // escalated to critical since it does not block report access (the JSON is
+    // in R2 and a single-report session can still be issued).
+    mockSessions([PAID_SESSION])
+    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockFindUnique.mockResolvedValue({
+      id: 'report-abc',
+      userId: 'user-1',
+      status: 'FAILED',
+      stripeSessionId: 'cs_test_1',
+    })
+
+    const res = await GET(makeRequest())
+    const json = await res.json()
+    // badStatus alone doesn't push to critical
+    expect(json.critical).toBe(0)
+  })
+
+  it('does not flag transitional statuses (GENERATING, CHECKOUT_STARTED) as badStatus', async () => {
+    // These are expected in-flight states within the 24h lookback window.
+    for (const status of ['GENERATING', 'CHECKOUT_STARTED', 'READY_FOR_PREVIEW']) {
+      jest.clearAllMocks()
+      mockSessions([PAID_SESSION])
+      mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+      mockFindUnique.mockResolvedValue({
+        id: 'report-abc',
+        userId: 'user-1',
+        status,
+        stripeSessionId: 'cs_test_1',
+      })
+
+      const res = await GET(makeRequest())
+      const json = await res.json()
+      expect(json.critical).toBe(0)
+      expect(mockNotifySlack).not.toHaveBeenCalled()
+    }
   })
 })

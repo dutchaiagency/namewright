@@ -118,6 +118,9 @@ export async function GET(req: Request) {
     // mapping. Flag it separately so alerts don't page on expected no-email cases.
     missingDb: boolean
     noEmailAvailable: boolean
+    nullOwnership: boolean
+    badStatus: boolean
+    sessionMismatch: boolean
   }> = []
 
   for (const s of paid) {
@@ -128,12 +131,20 @@ export async function GET(req: Request) {
     const mappingEmail = reportEmail || s.customer_details?.email || null
 
     let report: Awaited<ReturnType<typeof getReport>>
-    let dbRecord: { id: string } | null
+    let dbRecord: {
+      id: string
+      userId: string | null
+      status: string
+      stripeSessionId: string | null
+    } | null
 
     try {
       ;[report, dbRecord] = await Promise.all([
         getReport(reportId),
-        prisma.reportRecord.findUnique({ where: { id: reportId } }),
+        prisma.reportRecord.findUnique({
+          where: { id: reportId },
+          select: { id: true, userId: true, status: true, stripeSessionId: true },
+        }),
       ])
     } catch (err) {
       log.warn(
@@ -147,8 +158,17 @@ export async function GET(req: Request) {
     // missingDb is only unexpected when an email was available — without any
     // email the webhook can't create a User, so no DB record is expected.
     const missingDb = !dbRecord
+    // Record exists but ownership was never mapped (webhook may have missed it).
+    const nullOwnership = !!dbRecord && !dbRecord.userId && !!mappingEmail
+    // Record exists in a terminal failure state despite a paid Stripe session.
+    // Transitional statuses (GENERATING, CHECKOUT_STARTED, READY_FOR_PREVIEW) are
+    // expected within the 24h lookback window and do not indicate a gap.
+    const badStatus = !!dbRecord && dbRecord.status === 'FAILED'
+    // Record references a different Stripe session — could indicate a replay or data corruption.
+    const sessionMismatch =
+      !!dbRecord && !!dbRecord.stripeSessionId && dbRecord.stripeSessionId !== s.id
 
-    if (missingR2 || missingDb) {
+    if (missingR2 || missingDb || nullOwnership || badStatus || sessionMismatch) {
       missing.push({
         sessionId: s.id,
         reportId,
@@ -156,14 +176,21 @@ export async function GET(req: Request) {
         missingR2,
         missingDb,
         noEmailAvailable: !mappingEmail,
+        nullOwnership,
+        badStatus,
+        sessionMismatch,
       })
     }
   }
 
   // Split gaps by severity:
-  //   critical — R2 missing (report lost) or DB missing when email existed (recovery broken)
+  //   critical — R2 missing (report lost), DB missing when email existed (recovery broken),
+  //              null ownership when email is available, or session ID mismatch
   //   expected — DB missing but no email was available (no DB record is by design)
-  const critical = missing.filter((m) => m.missingR2 || (m.missingDb && !m.noEmailAvailable))
+  const critical = missing.filter(
+    (m) =>
+      m.missingR2 || (m.missingDb && !m.noEmailAvailable) || m.nullOwnership || m.sessionMismatch
+  )
   const expected = missing.filter((m) => !m.missingR2 && m.missingDb && m.noEmailAvailable)
 
   const durationMs = Date.now() - startedAt
