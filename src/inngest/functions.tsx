@@ -8,8 +8,9 @@ import { notifySlack } from '@/lib/alerts'
 import { ReportPdfDocument } from '@/components/ReportPdfDocument'
 import Anthropic from '@anthropic-ai/sdk'
 import logger from '@/lib/logger'
-import type { GenerateRequest } from '@/lib/types'
 import { toPreviewCandidates } from '@/lib/types'
+import { isValidUUID } from '@/lib/validation'
+import { parseGenerateEventData } from './parse'
 
 export const generateReportJob = inngest.createFunction(
   {
@@ -24,25 +25,58 @@ export const generateReportJob = inngest.createFunction(
     triggers: [{ event: 'report.generate' }],
   },
   async ({ event, step, runId, attempt }) => {
-    const { body, requestId, jobId, mockPipeline, reportId } = event.data as {
-      body: GenerateRequest
-      requestId: string
-      jobId: string
-      reportId: string
-      mockPipeline?: boolean
-    }
-
-    const startedAt = Date.now()
-    // runId + attempt let us bridge from the Inngest dev UI to our app logs and
-    // see retries explicitly. eventId pins the originating /api/generate call.
-    const log = logger.child({
-      requestId,
-      jobId,
+    let log = logger.child({
       runId,
       attempt,
       eventId: event.id,
       route: 'inngest-generate',
     })
+
+    const parsed = parseGenerateEventData(event.data)
+    if (!parsed.ok) {
+      const rawData = (event.data ?? {}) as Record<string, unknown>
+      const rawJobId = typeof rawData.jobId === 'string' ? rawData.jobId : null
+      const rawReportId = typeof rawData.reportId === 'string' ? rawData.reportId : null
+
+      log.warn(
+        {
+          event: 'invalid_event_payload',
+          reason: parsed.reason,
+          field: parsed.field,
+          hasJobId: !!rawJobId,
+          hasReportId: !!rawReportId,
+        },
+        'Inngest report.generate event payload failed validation; aborting before pipeline'
+      )
+
+      if (rawJobId && isValidUUID(rawJobId)) {
+        await setJobStatus(rawJobId, {
+          status: 'failed',
+          error: 'Invalid job payload. Please retry from the form.',
+        }).catch(() => {})
+      }
+
+      if (rawReportId && isValidUUID(rawReportId)) {
+        await prisma.reportRecord
+          .update({
+            where: { id: rawReportId },
+            data: {
+              status: 'FAILED',
+              errorReason: `Invalid event payload: ${parsed.reason}`,
+            },
+          })
+          .catch(() => {})
+      }
+
+      throw new Error(`Invalid report.generate event payload: ${parsed.reason}`)
+    }
+
+    const { body, requestId, jobId, mockPipeline, reportId } = parsed.data
+    log = log.child({ requestId, jobId })
+
+    const startedAt = Date.now()
+    // runId + attempt let us bridge from the Inngest dev UI to our app logs and
+    // see retries explicitly. eventId pins the originating /api/generate call.
 
     // Step 1: Ensure initial status is set. Preserve the startedAt written by
     // /api/generate so the timeout clock is not reset when the worker starts.
