@@ -166,6 +166,19 @@ function ExecRecommendation({ report }: { report: ReportData }) {
   )
 }
 
+function verdictLabel(c: Candidate): string {
+  if (c.triadLabel === 'avoid') return 'Avoid'
+  if (c.triadLabel === 'best' || c.triadLabel === 'safe') return 'Proceed'
+  if (c.triadLabel === 'bold') return 'Shortlist'
+  return 'Review'
+}
+
+function verdictColor(c: Candidate): string {
+  if (c.triadLabel === 'avoid') return 'var(--color-error, #dc2626)'
+  if (c.triadLabel === 'best' || c.triadLabel === 'safe') return 'var(--color-success, #16a34a)'
+  return 'var(--color-text-3)'
+}
+
 function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
   if (candidates.length === 0) return null
   return (
@@ -196,6 +209,7 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
                 'Domain',
                 'TM Signal',
                 'Main trade-off',
+                'Verdict',
               ].map((h) => (
                 <th
                   key={h}
@@ -260,8 +274,14 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
                 <td className="py-2 pr-4 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
                   {c.scores?.trademarkSignal != null ? `${c.scores.trademarkSignal}/5` : '—'}
                 </td>
-                <td className="py-2 mono text-[11px]" style={{ color: 'var(--color-text-3)' }}>
+                <td className="py-2 pr-4 mono text-[11px]" style={{ color: 'var(--color-text-3)' }}>
                   {tradeoffLine(c)}
+                </td>
+                <td
+                  className="py-2 mono text-[10px] font-bold uppercase tracking-wide"
+                  style={{ color: verdictColor(c) }}
+                >
+                  {verdictLabel(c)}
                 </td>
               </tr>
             ))}
@@ -269,62 +289,50 @@ function DecisionMatrix({ candidates }: { candidates: Candidate[] }) {
         </table>
       </div>
 
-      {/* Mobile — 4-column with key decision data */}
-      <div className="lg:hidden overflow-x-auto">
-        <table className="w-full" style={{ borderCollapse: 'collapse', fontSize: 12 }}>
-          <thead>
-            <tr>
-              {['Name', 'Role', 'BP', 'CR'].map((h) => (
-                <th
-                  key={h}
-                  className="mono text-left text-[10px] tracking-widest uppercase pb-2 pr-3"
-                  style={{ color: 'var(--color-text-4)', fontWeight: 400 }}
-                >
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {candidates.map((c) => (
-              <tr key={c.name} style={{ borderTop: '1px solid var(--color-border)' }}>
-                <td
-                  className="py-2 pr-3 display font-semibold"
-                  style={{ color: 'var(--color-text-1)', fontSize: 13 }}
-                >
-                  {c.name}
-                </td>
-                <td className="py-2 pr-3">
-                  {c.triadLabel ? (
-                    <span
-                      className="mono text-[10px] tracking-wide uppercase px-2 py-0.5 rounded"
-                      style={{
-                        color: 'var(--color-text-3)',
-                        border: '1px solid var(--color-border)',
-                      }}
-                    >
-                      {c.triadLabel === 'best'
-                        ? 'Best'
-                        : c.triadLabel === 'safe'
-                          ? 'Safe'
-                          : c.triadLabel === 'bold'
-                            ? 'Bold'
-                            : 'Avoid'}
-                    </span>
-                  ) : (
-                    <span style={{ color: 'var(--color-text-4)' }}>—</span>
-                  )}
-                </td>
-                <td className="py-2 pr-3 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
-                  {c.scores?.brandPotential != null ? c.scores.brandPotential : '—'}
-                </td>
-                <td className="py-2 mono text-[11px]" style={{ color: 'var(--color-text-2)' }}>
-                  {c.scores?.commitmentReadiness != null ? c.scores.commitmentReadiness : '—'}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* Mobile — compact decision cards */}
+      <div className="lg:hidden space-y-3">
+        {candidates.map((c) => (
+          <div
+            key={c.name}
+            className="px-4 py-3 rounded-sm"
+            style={{ border: '1px solid var(--color-border)' }}
+          >
+            <div className="flex items-baseline justify-between gap-2 mb-1">
+              <span
+                className="display font-semibold"
+                style={{ color: 'var(--color-text-1)', fontSize: 15 }}
+              >
+                {c.name}
+              </span>
+              <span
+                className="mono text-[10px] font-bold uppercase tracking-wide shrink-0"
+                style={{ color: verdictColor(c) }}
+              >
+                {verdictLabel(c)}
+              </span>
+            </div>
+            <p className="mono text-[10px] mb-2" style={{ color: 'var(--color-text-4)' }}>
+              {sourceBadgeLabel(c.source)}
+              {c.triadLabel && c.triadLabel !== 'avoid'
+                ? ` · ${c.triadLabel === 'best' ? 'Best Balanced' : c.triadLabel === 'safe' ? 'Safest' : 'Boldest'}`
+                : ''}
+            </p>
+            <div
+              className="flex flex-wrap gap-x-4 gap-y-1 mono text-[10px] mb-2"
+              style={{ color: 'var(--color-text-3)' }}
+            >
+              {c.scores?.brandPotential != null && <span>Brand {c.scores.brandPotential}/100</span>}
+              {c.scores?.commitmentReadiness != null && (
+                <span>Readiness {c.scores.commitmentReadiness}/100</span>
+              )}
+              {c.scores?.domainStrength != null && <span>Domain {c.scores.domainStrength}/5</span>}
+              {c.scores?.trademarkSignal != null && <span>TM {c.scores.trademarkSignal}/5</span>}
+            </div>
+            <p className="mono text-[10px] italic" style={{ color: 'var(--color-text-4)' }}>
+              {tradeoffLine(c)}
+            </p>
+          </div>
+        ))}
       </div>
     </section>
   )
@@ -512,11 +520,11 @@ export function FullReport({ report, reportId }: { report: ReportData; reportId?
           <strong style={{ color: 'var(--color-text-3)' }}>
             Preliminary research, not legal clearance.
           </strong>{' '}
-          This report screens candidates against trademark databases (USPTO + EUIPO via Signa, WIPO
-          Madrid) and domain registries (DNS + RDAP + WhoisJSON). A name flagged as low-risk may
-          still conflict with marks not in our sources, and a name flagged high-risk may still be
-          defensibly registrable. Take your shortlist to a trademark attorney for formal clearance —
-          they&apos;ll work from this report instead of starting cold. Registry data as of {today}.
+          This report combines preliminary domain and trademark-risk signals to help you decide
+          which names are worth further review. Registry coverage is limited, and domain
+          availability can change. Before registering a business, buying a domain, or filing a
+          trademark, verify independently and consult a qualified professional. Registry data as of{' '}
+          {today}.
         </p>
       </section>
 
