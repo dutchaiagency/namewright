@@ -2,8 +2,8 @@ jest.mock('@/lib/session', () => ({
   verifySession: jest.fn(),
 }))
 jest.mock('@/lib/r2', () => ({
-  getReport: jest.fn(),
-  getReportPdf: jest.fn(),
+  getReportDetailed: jest.fn(),
+  getReportPdfDetailed: jest.fn(),
   saveReportPdf: jest.fn(),
 }))
 jest.mock('@/lib/db', () => ({
@@ -26,7 +26,7 @@ jest.mock('@/components/ReportPdfDocument', () => ({
 import { NextRequest } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifySession } from '@/lib/session'
-import { getReport, getReportPdf, saveReportPdf } from '@/lib/r2'
+import { getReportDetailed, getReportPdfDetailed, saveReportPdf } from '@/lib/r2'
 import { prisma } from '@/lib/db'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { GET } from '@/app/api/report/[id]/pdf/route'
@@ -100,7 +100,7 @@ describe('GET /api/report/[id]/pdf', () => {
   it('returns 200 with PDF when single-report session matches and R2 has the file', async () => {
     mockCookies('session-token')
     ;(verifySession as jest.Mock).mockResolvedValue({ kind: 'single_report', reportId: VALID_UUID })
-    ;(getReportPdf as jest.Mock).mockResolvedValue(FAKE_PDF)
+    ;(getReportPdfDetailed as jest.Mock).mockResolvedValue({ status: 'found', buffer: FAKE_PDF })
 
     const res = await GET(makeRequest(VALID_UUID), makeParams(VALID_UUID))
     expect(res.status).toBe(200)
@@ -125,7 +125,7 @@ describe('GET /api/report/[id]/pdf', () => {
       id: VALID_UUID,
       userId: USER_ID,
     })
-    ;(getReportPdf as jest.Mock).mockResolvedValue(FAKE_PDF)
+    ;(getReportPdfDetailed as jest.Mock).mockResolvedValue({ status: 'found', buffer: FAKE_PDF })
 
     const res = await GET(makeRequest(VALID_UUID), makeParams(VALID_UUID))
     expect(res.status).toBe(200)
@@ -135,8 +135,8 @@ describe('GET /api/report/[id]/pdf', () => {
   it('falls back to on-demand render when R2 has no cached PDF', async () => {
     mockCookies('session-token')
     ;(verifySession as jest.Mock).mockResolvedValue({ kind: 'single_report', reportId: VALID_UUID })
-    ;(getReportPdf as jest.Mock).mockResolvedValue(null)
-    ;(getReport as jest.Mock).mockResolvedValue(SAMPLE_REPORT)
+    ;(getReportPdfDetailed as jest.Mock).mockResolvedValue({ status: 'missing' })
+    ;(getReportDetailed as jest.Mock).mockResolvedValue({ status: 'found', report: SAMPLE_REPORT })
 
     const res = await GET(makeRequest(VALID_UUID), makeParams(VALID_UUID))
     expect(renderToBuffer).toHaveBeenCalled()
@@ -148,8 +148,8 @@ describe('GET /api/report/[id]/pdf', () => {
   it('returns 404 when R2 has no PDF and the report itself is missing', async () => {
     mockCookies('session-token')
     ;(verifySession as jest.Mock).mockResolvedValue({ kind: 'single_report', reportId: VALID_UUID })
-    ;(getReportPdf as jest.Mock).mockResolvedValue(null)
-    ;(getReport as jest.Mock).mockResolvedValue(null)
+    ;(getReportPdfDetailed as jest.Mock).mockResolvedValue({ status: 'missing' })
+    ;(getReportDetailed as jest.Mock).mockResolvedValue({ status: 'missing' })
 
     const res = await GET(makeRequest(VALID_UUID), makeParams(VALID_UUID))
     expect(res.status).toBe(404)

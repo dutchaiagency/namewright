@@ -29,11 +29,24 @@ const SEVERITY_EMOJI: Record<AlertSeverity, string> = {
 }
 
 function redactDetails(value: unknown): unknown {
-  if (typeof value === 'string' && value.includes('@')) return '[redacted-email]'
+  if (typeof value === 'string') {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return '[redacted-email]'
+    return value
+  }
   if (Array.isArray(value)) return value.map(redactDetails)
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, redactDetails(v)])
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => {
+        const lower = k.toLowerCase()
+        if (
+          lower.includes('email') ||
+          lower.includes('authorization') ||
+          lower.includes('secret')
+        ) {
+          return [k, '[redacted]']
+        }
+        return [k, redactDetails(v)]
+      })
     )
   }
   return value

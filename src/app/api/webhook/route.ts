@@ -4,7 +4,7 @@ import type Stripe from 'stripe'
 import stripe from '@/lib/stripe'
 import { validateWebhookEnv } from '@/lib/env'
 import { notifySlack } from '@/lib/alerts'
-import { getReport } from '@/lib/r2'
+import { getReportDetailed } from '@/lib/r2'
 import { sendReportEmail } from '@/lib/email'
 import logger from '@/lib/logger'
 import { prisma } from '@/lib/db'
@@ -75,21 +75,38 @@ export async function POST(req: Request) {
     let emailSent = false
     let emailReason: string | undefined
     if (reportEmail) {
-      const report = await getReport(reportId)
-      if (!report) {
+      const r2Result = await getReportDetailed(reportId)
+      if (r2Result.status === 'storage_error') {
         log.warn(
-          { stripeEventId: event.id, sessionId: session.id, reportId },
-          'Report not found in KV when sending email — likely TTL race or write failure'
+          { stripeEventId: event.id, sessionId: session.id, reportId, err: r2Result.error },
+          'R2 storage error when sending email'
         )
         await notifySlack({
           severity: 'critical',
-          title: 'Email opt-in failed: report missing from KV',
-          details: { stripeEventId: event.id, sessionId: session.id, reportId, reportEmail },
+          title: 'Email opt-in failed: R2 storage error',
+          details: {
+            stripeEventId: event.id,
+            sessionId: session.id,
+            reportId,
+            error: r2Result.error,
+          },
           requestId,
         })
-        emailReason = 'report-missing-from-kv'
+        emailReason = 'r2-storage-error'
+      } else if (r2Result.status !== 'found') {
+        log.warn(
+          { stripeEventId: event.id, sessionId: session.id, reportId },
+          'Report not found in R2 when sending email — likely TTL race or write failure'
+        )
+        await notifySlack({
+          severity: 'critical',
+          title: 'Email opt-in failed: report missing from R2',
+          details: { stripeEventId: event.id, sessionId: session.id, reportId },
+          requestId,
+        })
+        emailReason = 'report-missing-from-r2'
       } else {
-        const result = await sendReportEmail({ to: reportEmail, reportId, report })
+        const result = await sendReportEmail({ to: reportEmail, reportId, report: r2Result.report })
         if (result.ok) {
           emailSent = true
         } else {

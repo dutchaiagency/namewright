@@ -24,7 +24,9 @@ jest.mock('@/lib/db', () => ({
   },
 }))
 jest.mock('@/lib/r2', () => ({
-  getReport: jest.fn().mockResolvedValue({ summary: 'test', candidates: [] }),
+  getReportDetailed: jest
+    .fn()
+    .mockResolvedValue({ status: 'found', report: { summary: 'test', candidates: [] } }),
 }))
 jest.mock('@/lib/email', () => ({
   sendReportEmail: jest.fn().mockResolvedValue({ ok: true }),

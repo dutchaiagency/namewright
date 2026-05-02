@@ -9,7 +9,14 @@ jest.mock('@aws-sdk/client-s3', () => {
   }
 })
 
-import { saveReport, getReport, saveReportPdf, getReportPdf } from '@/lib/r2'
+import {
+  saveReport,
+  getReport,
+  saveReportPdf,
+  getReportPdf,
+  getReportDetailed,
+  getReportPdfDetailed,
+} from '@/lib/r2'
 import type { ReportData } from '@/lib/types'
 
 // Mock environment variables
@@ -89,6 +96,100 @@ describe('saveReportPdf', () => {
   it('stores pdf buffer in R2', async () => {
     await saveReportPdf('abc123', Buffer.from('PDF-DATA'))
     expect(mockSend).toHaveBeenCalled()
+  })
+})
+
+describe('getReportDetailed', () => {
+  beforeEach(() => {
+    mockSend.mockClear()
+  })
+
+  it('returns {status:"found"} with report when valid', async () => {
+    mockSend.mockResolvedValueOnce({
+      Body: {
+        transformToString: jest.fn().mockResolvedValue(JSON.stringify(MOCK_REPORT)),
+      },
+    })
+    const result = await getReportDetailed('abc123')
+    expect(result.status).toBe('found')
+    if (result.status === 'found') expect(result.report.summary).toBe('Test')
+  })
+
+  it('returns {status:"missing"} on NoSuchKey', async () => {
+    const error = new Error('Not Found')
+    error.name = 'NoSuchKey'
+    mockSend.mockRejectedValueOnce(error)
+    const result = await getReportDetailed('missing')
+    expect(result.status).toBe('missing')
+  })
+
+  it('returns {status:"invalid"} when JSON parse fails', async () => {
+    mockSend.mockResolvedValueOnce({
+      Body: {
+        transformToString: jest.fn().mockResolvedValue('not-json{{{'),
+      },
+    })
+    const result = await getReportDetailed('bad-json')
+    expect(result.status).toBe('invalid')
+    if (result.status === 'invalid') expect(result.error).toBeTruthy()
+  })
+
+  it('returns {status:"invalid"} when schema validation fails', async () => {
+    mockSend.mockResolvedValueOnce({
+      Body: {
+        transformToString: jest
+          .fn()
+          .mockResolvedValue(JSON.stringify({ summary: 'stale', candidates: [] })),
+      },
+    })
+    const result = await getReportDetailed('drifted')
+    expect(result.status).toBe('invalid')
+  })
+
+  it('returns {status:"storage_error"} on non-NoSuchKey S3 errors', async () => {
+    const error = new Error('Connection refused')
+    error.name = 'NetworkError'
+    mockSend.mockRejectedValueOnce(error)
+    const result = await getReportDetailed('conn-err')
+    expect(result.status).toBe('storage_error')
+    if (result.status === 'storage_error') expect(result.error).toContain('Connection refused')
+  })
+})
+
+describe('getReportPdfDetailed', () => {
+  beforeEach(() => {
+    mockSend.mockClear()
+  })
+
+  it('returns {status:"found"} with Buffer when PDF exists', async () => {
+    mockSend.mockResolvedValueOnce({
+      Body: {
+        transformToByteArray: jest.fn().mockResolvedValue(new Uint8Array([0x25, 0x50, 0x44, 0x46])),
+      },
+    })
+    const result = await getReportPdfDetailed('abc123')
+    expect(result.status).toBe('found')
+    if (result.status === 'found') {
+      expect(result.buffer).toBeInstanceOf(Buffer)
+      expect(result.buffer.toString()).toBe('%PDF')
+    }
+  })
+
+  it('returns {status:"missing"} on NoSuchKey', async () => {
+    const error = new Error('Not Found')
+    error.name = 'NoSuchKey'
+    mockSend.mockRejectedValueOnce(error)
+    const result = await getReportPdfDetailed('missing')
+    expect(result.status).toBe('missing')
+  })
+
+  it('returns {status:"storage_error"} on non-NoSuchKey S3 errors', async () => {
+    const error = new Error('S3 timeout')
+    error.name = 'TimeoutError'
+    mockSend.mockRejectedValueOnce(error)
+    const result = await getReportPdfDetailed('timeout')
+    expect(result.status).toBe('storage_error')
+    if (result.status === 'storage_error') expect(result.error).toContain('S3 timeout')
   })
 })
 

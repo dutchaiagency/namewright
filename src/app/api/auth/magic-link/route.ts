@@ -36,6 +36,6 @@ export async function POST(req: Request) {
       { err: err instanceof Error ? err.message : String(err), route: 'magic-link' },
       'magic-link request failed'
     )
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }

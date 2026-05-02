@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { cookies } from 'next/headers'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { verifySession } from '@/lib/session'
-import { getReport, getReportPdf, saveReportPdf } from '@/lib/r2'
+import { getReportDetailed, getReportPdfDetailed, saveReportPdf } from '@/lib/r2'
 import { ReportPdfDocument } from '@/components/ReportPdfDocument'
 import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
@@ -34,16 +34,29 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  let buffer = await getReportPdf(reportId)
+  const pdfResult = await getReportPdfDetailed(reportId)
+  if (pdfResult.status === 'storage_error') {
+    logger.warn({ reportId, err: pdfResult.error }, 'R2 pdf storage error')
+    return NextResponse.json({ error: 'Service unavailable' }, { status: 503 })
+  }
+  let buffer: Buffer | null = pdfResult.status === 'found' ? pdfResult.buffer : null
 
   // Fallback: render on demand for reports generated before this feature
   // shipped, or when the Inngest PDF step failed. Write through so the next
   // request hits the stored copy.
   if (!buffer) {
-    const report = await getReport(reportId)
-    if (!report) {
+    const reportResult = await getReportDetailed(reportId)
+    if (reportResult.status === 'storage_error') {
+      logger.warn(
+        { reportId, err: reportResult.error },
+        'R2 report storage error during pdf fallback'
+      )
+      return NextResponse.json({ error: 'Service unavailable' }, { status: 503 })
+    }
+    if (reportResult.status !== 'found') {
       return NextResponse.json({ error: 'Report not found' }, { status: 404 })
     }
+    const report = reportResult.report
 
     const today = new Date().toLocaleDateString('en-GB', {
       year: 'numeric',

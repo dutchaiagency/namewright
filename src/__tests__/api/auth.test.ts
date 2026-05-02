@@ -17,7 +17,7 @@ jest.mock('@/lib/kv', () => ({
   consumeAuthNonce: jest.fn(),
 }))
 jest.mock('@/lib/r2', () => ({
-  getReport: jest.fn(),
+  getReportDetailed: jest.fn(),
 }))
 jest.mock('@/lib/db', () => ({
   prisma: {
@@ -33,7 +33,7 @@ import { cookies } from 'next/headers'
 import stripe from '@/lib/stripe'
 import { signSession, verifySession } from '@/lib/session'
 import { consumeAuthNonce } from '@/lib/kv'
-import { getReport } from '@/lib/r2'
+import { getReportDetailed } from '@/lib/r2'
 import { prisma } from '@/lib/db'
 import { GET } from '@/app/api/auth/route'
 
@@ -70,11 +70,9 @@ describe('GET /api/auth', () => {
     ;(signSession as jest.Mock).mockReset().mockResolvedValue('signed-token')
     ;(verifySession as jest.Mock).mockReset().mockResolvedValue(null)
     ;(cookies as jest.Mock).mockResolvedValue({ get: jest.fn().mockReturnValue(undefined) })
-    ;(getReport as jest.Mock).mockResolvedValue({
-      summary: 'mock',
-      candidates: [],
-      topPicks: [],
-      recommendation: '',
+    ;(getReportDetailed as jest.Mock).mockResolvedValue({
+      status: 'found',
+      report: { summary: 'mock', candidates: [], topPicks: [], recommendation: '' },
     })
     ;(consumeAuthNonce as jest.Mock).mockReset().mockResolvedValue(true)
     ;(prisma.reportRecord.updateMany as jest.Mock).mockReset().mockResolvedValue({ count: 1 })
@@ -291,5 +289,36 @@ describe('GET /api/auth', () => {
     )
     expect(res.status).toBe(307)
     expect(signSession).toHaveBeenCalledWith(REPORT_ID)
+  })
+
+  it('redirects to /payment/recovery with r2-storage-error when R2 is unreachable', async () => {
+    mockStripeSession()
+    ;(getReportDetailed as jest.Mock).mockResolvedValueOnce({
+      status: 'storage_error',
+      error: 'R2 timeout',
+    })
+
+    const res = await GET(
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
+    )
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(
+      `http://localhost:3000/payment/recovery?report_id=${REPORT_ID}&reason=r2-storage-error`
+    )
+    expect(res.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('redirects to /payment/recovery with report-not-found when R2 report is missing', async () => {
+    mockStripeSession()
+    ;(getReportDetailed as jest.Mock).mockResolvedValueOnce({ status: 'missing' })
+
+    const res = await GET(
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
+    )
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(
+      `http://localhost:3000/payment/recovery?report_id=${REPORT_ID}&reason=report-not-found`
+    )
+    expect(res.headers.get('set-cookie')).toBeNull()
   })
 })

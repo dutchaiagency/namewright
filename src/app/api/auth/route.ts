@@ -4,7 +4,7 @@ import stripe from '@/lib/stripe'
 import { signSession, verifySession } from '@/lib/session'
 import { validateAuthEnv } from '@/lib/env'
 import { consumeAuthNonce } from '@/lib/kv'
-import { getReport } from '@/lib/r2'
+import { getReportDetailed } from '@/lib/r2'
 import { notifySlack } from '@/lib/alerts'
 import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
@@ -54,8 +54,23 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL(`/preview?report_id=${reportId}`, request.url))
   }
 
-  const report = await getReport(reportId)
-  if (!report) {
+  const r2Result = await getReportDetailed(reportId)
+  if (r2Result.status === 'storage_error') {
+    log.error(
+      { sessionId, reportId, err: r2Result.error },
+      'Paid session: R2 storage error after payment'
+    )
+    await notifySlack({
+      severity: 'critical',
+      title: 'Paid auth: R2 storage error',
+      details: { sessionId, reportId, error: r2Result.error },
+      requestId: sessionId,
+    })
+    return NextResponse.redirect(
+      new URL(`/payment/recovery?report_id=${reportId}&reason=r2-storage-error`, request.url)
+    )
+  }
+  if (r2Result.status !== 'found') {
     log.error({ sessionId, reportId }, 'Paid session: report missing from R2 after payment')
     await notifySlack({
       severity: 'critical',

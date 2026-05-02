@@ -5,14 +5,14 @@ jest.mock('@/lib/stripe', () => ({
   })),
 }))
 jest.mock('@/lib/env', () => ({ validateEnv: jest.fn() }))
-jest.mock('@/lib/r2', () => ({ getReport: jest.fn() }))
+jest.mock('@/lib/r2', () => ({ getReportDetailed: jest.fn() }))
 jest.mock('@/lib/db', () => ({
   prisma: { reportRecord: { findUnique: jest.fn() } },
 }))
 jest.mock('@/lib/alerts', () => ({ notifySlack: jest.fn().mockResolvedValue(undefined) }))
 
 import stripe from '@/lib/stripe'
-import { getReport } from '@/lib/r2'
+import { getReportDetailed } from '@/lib/r2'
 import { prisma } from '@/lib/db'
 import { notifySlack } from '@/lib/alerts'
 import { GET } from '@/app/api/cron/stripe-reconcile/route'
@@ -20,7 +20,7 @@ import { GET } from '@/app/api/cron/stripe-reconcile/route'
 process.env.CRON_SECRET = 'test-cron-secret'
 
 const mockStripe = stripe as jest.Mock
-const mockGetReport = getReport as jest.Mock
+const mockGetReport = getReportDetailed as jest.Mock
 const mockFindUnique = prisma.reportRecord.findUnique as jest.Mock
 const mockNotifySlack = notifySlack as jest.Mock
 
@@ -67,7 +67,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
 
   it('reports zero critical when report exists in both R2 and Postgres with correct state', async () => {
     mockSessions([PAID_SESSION])
-    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockGetReport.mockResolvedValue({ status: 'found', report: { summary: 'ok', candidates: [] } })
     mockFindUnique.mockResolvedValue(HEALTHY_DB_RECORD)
 
     const res = await GET(makeRequest())
@@ -80,7 +80,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
 
   it('flags critical when session is missing from R2', async () => {
     mockSessions([PAID_SESSION])
-    mockGetReport.mockResolvedValue(null)
+    mockGetReport.mockResolvedValue({ status: 'missing' })
     mockFindUnique.mockResolvedValue(HEALTHY_DB_RECORD)
 
     const res = await GET(makeRequest())
@@ -91,7 +91,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
 
   it('flags critical when session has email but is missing from Postgres', async () => {
     mockSessions([PAID_SESSION])
-    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockGetReport.mockResolvedValue({ status: 'found', report: { summary: 'ok', candidates: [] } })
     mockFindUnique.mockResolvedValue(null)
 
     const res = await GET(makeRequest())
@@ -102,7 +102,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
 
   it('flags critical when missing from both R2 and Postgres', async () => {
     mockSessions([PAID_SESSION])
-    mockGetReport.mockResolvedValue(null)
+    mockGetReport.mockResolvedValue({ status: 'missing' })
     mockFindUnique.mockResolvedValue(null)
 
     const res = await GET(makeRequest())
@@ -128,7 +128,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
       customer_details: null,
     }
     mockSessions([noEmailSession])
-    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockGetReport.mockResolvedValue({ status: 'found', report: { summary: 'ok', candidates: [] } })
     mockFindUnique.mockResolvedValue(null)
 
     const res = await GET(makeRequest())
@@ -148,7 +148,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
 
   it('flags critical when dbRecord exists but userId is null and email is available', async () => {
     mockSessions([PAID_SESSION])
-    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockGetReport.mockResolvedValue({ status: 'found', report: { summary: 'ok', candidates: [] } })
     mockFindUnique.mockResolvedValue({
       id: 'report-abc',
       userId: null,
@@ -171,7 +171,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
 
   it('flags critical when stripeSessionId in DB does not match Stripe session', async () => {
     mockSessions([PAID_SESSION])
-    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockGetReport.mockResolvedValue({ status: 'found', report: { summary: 'ok', candidates: [] } })
     mockFindUnique.mockResolvedValue({
       id: 'report-abc',
       userId: 'user-1',
@@ -198,7 +198,7 @@ describe('GET /api/cron/stripe-reconcile', () => {
     // escalated to critical since it does not block report access (the JSON is
     // in R2 and a single-report session can still be issued).
     mockSessions([PAID_SESSION])
-    mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+    mockGetReport.mockResolvedValue({ status: 'found', report: { summary: 'ok', candidates: [] } })
     mockFindUnique.mockResolvedValue({
       id: 'report-abc',
       userId: 'user-1',
@@ -217,7 +217,10 @@ describe('GET /api/cron/stripe-reconcile', () => {
     for (const status of ['GENERATING', 'CHECKOUT_STARTED', 'READY_FOR_PREVIEW']) {
       jest.clearAllMocks()
       mockSessions([PAID_SESSION])
-      mockGetReport.mockResolvedValue({ summary: 'ok', candidates: [] })
+      mockGetReport.mockResolvedValue({
+        status: 'found',
+        report: { summary: 'ok', candidates: [] },
+      })
       mockFindUnique.mockResolvedValue({
         id: 'report-abc',
         userId: 'user-1',
@@ -230,5 +233,39 @@ describe('GET /api/cron/stripe-reconcile', () => {
       expect(json.critical).toBe(0)
       expect(mockNotifySlack).not.toHaveBeenCalled()
     }
+  })
+
+  it('skips session and does not flag as critical when R2 returns a storage error', async () => {
+    mockSessions([PAID_SESSION])
+    mockGetReport.mockResolvedValue({ status: 'storage_error', error: 'R2 timeout' })
+    mockFindUnique.mockResolvedValue(HEALTHY_DB_RECORD)
+
+    const res = await GET(makeRequest())
+    const json = await res.json()
+    // Session skipped — checked count is still 1 (paid sessions list), but not flagged as critical
+    expect(json.critical).toBe(0)
+    expect(mockNotifySlack).not.toHaveBeenCalledWith(
+      expect.objectContaining({ severity: 'critical' })
+    )
+  })
+
+  it('surfaces FAILED-status records in badStatus count without flagging as critical', async () => {
+    mockSessions([PAID_SESSION])
+    mockGetReport.mockResolvedValue({
+      status: 'found',
+      report: { summary: 'ok', candidates: [] },
+    })
+    mockFindUnique.mockResolvedValue({
+      id: 'report-abc',
+      userId: 'user-1',
+      status: 'FAILED',
+      stripeSessionId: 'cs_test_1',
+    })
+
+    const res = await GET(makeRequest())
+    const json = await res.json()
+    expect(json.critical).toBe(0)
+    expect(json.badStatus).toBe(1)
+    expect(mockNotifySlack).not.toHaveBeenCalled()
   })
 })

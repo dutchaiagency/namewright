@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { randomUUID, createHash } from 'crypto'
 import type Stripe from 'stripe'
 import stripe from '@/lib/stripe'
-import { getReport } from '@/lib/r2'
+import { getReportDetailed } from '@/lib/r2'
 import { prisma } from '@/lib/db'
 import { notifySlack } from '@/lib/alerts'
 import logger from '@/lib/logger'
@@ -130,17 +130,16 @@ export async function GET(req: Request) {
     // Stripe-collected address, used when the buyer skipped the opt-in field.
     const mappingEmail = reportEmail || s.customer_details?.email || null
 
-    let report: Awaited<ReturnType<typeof getReport>>
+    let r2Result: Awaited<ReturnType<typeof getReportDetailed>>
     let dbRecord: {
       id: string
       userId: string | null
       status: string
       stripeSessionId: string | null
     } | null
-
     try {
-      ;[report, dbRecord] = await Promise.all([
-        getReport(reportId),
+      ;[r2Result, dbRecord] = await Promise.all([
+        getReportDetailed(reportId),
         prisma.reportRecord.findUnique({
           where: { id: reportId },
           select: { id: true, userId: true, status: true, stripeSessionId: true },
@@ -154,7 +153,15 @@ export async function GET(req: Request) {
       continue
     }
 
-    const missingR2 = !report
+    if (r2Result.status === 'storage_error') {
+      log.warn(
+        { reportId, err: r2Result.error },
+        'R2 storage error during reconcile — skipping session'
+      )
+      continue
+    }
+
+    const missingR2 = r2Result.status !== 'found'
     // missingDb is only unexpected when an email was available — without any
     // email the webhook can't create a User, so no DB record is expected.
     const missingDb = !dbRecord
@@ -192,6 +199,10 @@ export async function GET(req: Request) {
       m.missingR2 || (m.missingDb && !m.noEmailAvailable) || m.nullOwnership || m.sessionMismatch
   )
   const expected = missing.filter((m) => !m.missingR2 && m.missingDb && m.noEmailAvailable)
+  // FAILED-status records: report is in R2 (single-report session works), but the DB
+  // record is in a terminal failure state despite a paid Stripe session. Not critical,
+  // but surfaced for operator visibility.
+  const badStatusCount = missing.filter((m) => m.badStatus && !critical.includes(m)).length
 
   const durationMs = Date.now() - startedAt
   log.info(
@@ -200,6 +211,7 @@ export async function GET(req: Request) {
       sessionsChecked: paid.length,
       critical: critical.length,
       expected: expected.length,
+      badStatus: badStatusCount,
       truncated,
       durationMs,
     },
@@ -215,6 +227,7 @@ export async function GET(req: Request) {
           critical: critical.slice(0, 10),
           totalCritical: critical.length,
           expectedNoEmail: expected.length,
+          badStatus: badStatusCount,
           truncated,
         },
         requestId,
@@ -231,6 +244,7 @@ export async function GET(req: Request) {
     sessionsChecked: paid.length,
     critical: critical.length,
     expectedNoEmail: expected.length,
+    badStatus: badStatusCount,
     truncated,
     durationMs,
   })

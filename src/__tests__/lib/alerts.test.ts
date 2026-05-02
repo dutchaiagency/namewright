@@ -59,4 +59,104 @@ describe('notifySlack', () => {
 
     await expect(notifySlack({ severity: 'warning', title: 'something' })).resolves.toBeUndefined()
   })
+
+  it('redacts values in keys containing "email"', async () => {
+    process.env.SLACK_ALERT_WEBHOOK_URL = 'https://hooks.slack.example/xyz'
+    let body = ''
+    jest.spyOn(global, 'fetch').mockImplementation(async (_input, init) => {
+      body = typeof init?.body === 'string' ? init.body : ''
+      return new Response('ok', { status: 200 })
+    })
+
+    await notifySlack({
+      severity: 'critical',
+      title: 'test',
+      details: {
+        customerEmail: 'alice@example.com',
+        reportEmail: 'bob@example.com',
+        reportId: 'abc',
+      },
+    })
+
+    expect(body).not.toContain('alice@example.com')
+    expect(body).not.toContain('bob@example.com')
+    expect(body).toContain('[redacted]')
+    expect(body).toContain('abc')
+  })
+
+  it('redacts values in keys containing "authorization"', async () => {
+    process.env.SLACK_ALERT_WEBHOOK_URL = 'https://hooks.slack.example/xyz'
+    let body = ''
+    jest.spyOn(global, 'fetch').mockImplementation(async (_input, init) => {
+      body = typeof init?.body === 'string' ? init.body : ''
+      return new Response('ok', { status: 200 })
+    })
+
+    await notifySlack({
+      severity: 'critical',
+      title: 'test',
+      details: { authorization: 'Bearer secret-token', requestId: 'req-1' },
+    })
+
+    expect(body).not.toContain('Bearer secret-token')
+    expect(body).toContain('[redacted]')
+    expect(body).toContain('req-1')
+  })
+
+  it('redacts values in keys containing "secret"', async () => {
+    process.env.SLACK_ALERT_WEBHOOK_URL = 'https://hooks.slack.example/xyz'
+    let body = ''
+    jest.spyOn(global, 'fetch').mockImplementation(async (_input, init) => {
+      body = typeof init?.body === 'string' ? init.body : ''
+      return new Response('ok', { status: 200 })
+    })
+
+    await notifySlack({
+      severity: 'warning',
+      title: 'test',
+      details: { STRIPE_SECRET_KEY: 'sk_live_abc123', reportId: 'rpt-1' },
+    })
+
+    expect(body).not.toContain('sk_live_abc123')
+    expect(body).toContain('[redacted]')
+    expect(body).toContain('rpt-1')
+  })
+
+  it('redacts email-like string values in non-email-keyed fields', async () => {
+    process.env.SLACK_ALERT_WEBHOOK_URL = 'https://hooks.slack.example/xyz'
+    let body = ''
+    jest.spyOn(global, 'fetch').mockImplementation(async (_input, init) => {
+      body = typeof init?.body === 'string' ? init.body : ''
+      return new Response('ok', { status: 200 })
+    })
+
+    await notifySlack({
+      severity: 'info',
+      title: 'test',
+      details: { recipient: 'carol@example.com', reportId: 'rpt-2' },
+    })
+
+    expect(body).not.toContain('carol@example.com')
+    expect(body).toContain('[redacted-email]')
+    expect(body).toContain('rpt-2')
+  })
+
+  it('recurses into nested objects for non-sensitive keys', async () => {
+    process.env.SLACK_ALERT_WEBHOOK_URL = 'https://hooks.slack.example/xyz'
+    let body = ''
+    jest.spyOn(global, 'fetch').mockImplementation(async (_input, init) => {
+      body = typeof init?.body === 'string' ? init.body : ''
+      return new Response('ok', { status: 200 })
+    })
+
+    await notifySlack({
+      severity: 'info',
+      title: 'test',
+      details: { meta: { reportId: 'rpt-3', customerEmail: 'dan@example.com' } },
+    })
+
+    expect(body).not.toContain('dan@example.com')
+    expect(body).toContain('[redacted]')
+    expect(body).toContain('rpt-3')
+  })
 })

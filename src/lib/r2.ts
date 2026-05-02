@@ -123,6 +123,69 @@ export async function getReport(reportId: string): Promise<ReportData | null> {
 
 const R2_PING_TIMEOUT_MS = 1500
 
+export type GetReportResult =
+  | { status: 'found'; report: ReportData }
+  | { status: 'missing' }
+  | { status: 'invalid'; error: string }
+  | { status: 'storage_error'; error: string }
+
+export async function getReportDetailed(reportId: string): Promise<GetReportResult> {
+  const key = `reports/${reportId}.json`
+  const bucket = process.env.R2_BUCKET_NAME
+
+  let rawString: string
+  try {
+    const response = await s3().send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+    if (!response.Body) return { status: 'missing' }
+    rawString = await response.Body.transformToString()
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'NoSuchKey') return { status: 'missing' }
+    const error = err instanceof Error ? err.message : String(err)
+    logger.warn({ reportId, err: error }, 'R2 report retrieval failed')
+    return { status: 'storage_error', error }
+  }
+
+  let raw: unknown
+  try {
+    raw = JSON.parse(rawString)
+  } catch (err: unknown) {
+    const error = err instanceof Error ? err.message : String(err)
+    logger.warn({ reportId, err: error }, 'R2 report JSON parse failed')
+    return { status: 'invalid', error }
+  }
+
+  try {
+    const report = validateReportData(raw)
+    return { status: 'found', report }
+  } catch (err: unknown) {
+    const error = err instanceof Error ? err.message : String(err)
+    logger.warn({ reportId, err: error }, 'R2 report schema validation failed')
+    return { status: 'invalid', error }
+  }
+}
+
+export type GetPdfResult =
+  | { status: 'found'; buffer: Buffer }
+  | { status: 'missing' }
+  | { status: 'storage_error'; error: string }
+
+export async function getReportPdfDetailed(reportId: string): Promise<GetPdfResult> {
+  const key = `reports/${reportId}.pdf`
+  const bucket = process.env.R2_BUCKET_NAME
+
+  try {
+    const response = await s3().send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+    if (!response.Body) return { status: 'missing' }
+    const bytes = await response.Body.transformToByteArray()
+    return { status: 'found', buffer: Buffer.from(bytes) }
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'NoSuchKey') return { status: 'missing' }
+    const error = err instanceof Error ? err.message : String(err)
+    logger.warn({ reportId, err: error }, 'R2 pdf retrieval failed')
+    return { status: 'storage_error', error }
+  }
+}
+
 export async function pingR2(): Promise<
   { ok: true; latencyMs: number } | { ok: false; error: string }
 > {
