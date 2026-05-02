@@ -290,7 +290,23 @@ export async function POST(req: Request) {
     })
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err)
-    log.error({ err: errMsg }, 'Inngest job dispatch failed')
+
+    // Pre-handoff failure: API route owns cleanup since Inngest never accepted the job.
+    // Tolerant of the case where the record doesn't yet exist (setJobStatus/create failed
+    // before reaching inngest.send) — `.catch` swallows the resulting P2025.
+    await prisma.reportRecord
+      .update({
+        where: { id: reportId },
+        data: { status: 'FAILED', errorReason: `Dispatch failed: ${errMsg}` },
+      })
+      .catch((dbErr: unknown) => {
+        log.warn(
+          { err: dbErr instanceof Error ? dbErr.message : String(dbErr), reportId },
+          'failed to mark report FAILED after dispatch failure'
+        )
+      })
+
+    log.error({ err: errMsg, reportId, jobId }, 'Inngest job dispatch failed')
     return NextResponse.json(
       { error: 'Failed to start generation. Please try again.' },
       { status: 503 }

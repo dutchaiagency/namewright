@@ -18,11 +18,13 @@ jest.mock('@/lib/db', () => ({
   prisma: {
     reportRecord: {
       create: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
     },
   },
 }))
 
 import { inngest } from '@/inngest/client'
+import { prisma } from '@/lib/db'
 import { setJobStatus, checkAndIncrementDailyQuota } from '@/lib/kv'
 import { verifyTurnstile } from '@/lib/turnstile'
 import { POST } from '@/app/api/generate/route'
@@ -41,6 +43,10 @@ describe('POST /api/generate', () => {
     ;(inngest.send as jest.Mock).mockResolvedValue(undefined)
     ;(setJobStatus as jest.Mock).mockClear()
     ;(setJobStatus as jest.Mock).mockResolvedValue(undefined)
+    ;(prisma.reportRecord.create as jest.Mock).mockClear()
+    ;(prisma.reportRecord.create as jest.Mock).mockResolvedValue({})
+    ;(prisma.reportRecord.update as jest.Mock).mockClear()
+    ;(prisma.reportRecord.update as jest.Mock).mockResolvedValue({})
   })
 
   it('dispatches the inngest job and returns jobId and reportId', async () => {
@@ -102,7 +108,7 @@ describe('POST /api/generate', () => {
     expect(startedAt).toBeLessThanOrEqual(after)
   })
 
-  it('returns 503 if inngest dispatch fails', async () => {
+  it('returns 503 if inngest dispatch fails and marks ReportRecord FAILED', async () => {
     ;(inngest.send as jest.Mock).mockRejectedValue(new Error('Inngest unavailable'))
 
     const req = makeRequest({
@@ -113,6 +119,32 @@ describe('POST /api/generate', () => {
     })
     const res = await POST(req)
     expect(res.status).toBe(503)
+
+    expect(prisma.reportRecord.create).toHaveBeenCalledTimes(1)
+    const createdId = (prisma.reportRecord.create as jest.Mock).mock.calls[0][0].data.id as string
+    expect(prisma.reportRecord.update).toHaveBeenCalledWith({
+      where: { id: createdId },
+      data: {
+        status: 'FAILED',
+        errorReason: 'Dispatch failed: Inngest unavailable',
+      },
+    })
+  })
+
+  it('returns 503 if inngest dispatch fails even when marking FAILED in DB fails', async () => {
+    ;(inngest.send as jest.Mock).mockRejectedValue(new Error('Inngest unavailable'))
+    ;(prisma.reportRecord.update as jest.Mock).mockRejectedValue(new Error('DB write failed'))
+
+    const req = makeRequest({
+      description: 'A note-taking app',
+      personality: 'Playful / approachable',
+      constraints: '',
+      geography: 'US-first',
+    })
+    const res = await POST(req)
+    expect(res.status).toBe(503)
+    const json = await res.json()
+    expect(json.error).toMatch(/try again/i)
   })
 
   it('accepts valid candidateNames and passes them to Inngest', async () => {
