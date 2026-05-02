@@ -142,6 +142,12 @@ export function renderReportEmail(report: ReportData): RenderedEmail {
     }
 
     ${
+      report.providerCaveat
+        ? `<aside style="font-size:13px;line-height:1.5;margin:0 0 16px;padding:12px 16px;border-left:4px solid #9ca3af;background:#f3f4f6;color:#374151;">${escapeHtml(report.providerCaveat)}</aside>`
+        : ''
+    }
+
+    ${
       report.recommendation
         ? `<div style="border-top:1px solid #e5dccd;padding-top:24px;margin-bottom:32px;">
         <p style="font-family:'DM Mono',Menlo,monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9c8a76;margin:0 0 12px;">Recommendation</p>
@@ -404,6 +410,12 @@ function renderReportEmailText(report: ReportData): string {
     lines.push('')
   }
 
+  if (report.providerCaveat) {
+    lines.push('DATA SOURCE NOTE')
+    lines.push(report.providerCaveat)
+    lines.push('')
+  }
+
   if (report.recommendation) {
     lines.push('RECOMMENDATION')
     lines.push(report.recommendation)
@@ -412,9 +424,7 @@ function renderReportEmailText(report: ReportData): string {
 
   const usableCandidates = report.candidates.filter(isCandidateUsable)
   const consideredCount = report.candidates.length - usableCandidates.length
-  lines.push(
-    `AVAILABLE NOW — ${usableCandidates.length} ${usableCandidates.length === 1 ? 'CANDIDATE' : 'CANDIDATES'}`
-  )
+  lines.push('RECOMMENDED CANDIDATES')
   lines.push('-'.repeat(60))
   usableCandidates.forEach((c, i) => {
     lines.push('')
@@ -444,7 +454,7 @@ function renderReportEmailText(report: ReportData): string {
   if (consideredCount > 0) {
     lines.push('')
     lines.push(
-      `Plus ${consideredCount} ${consideredCount === 1 ? 'name' : 'names'} we considered but couldn't register at this time. See the full report for details.`
+      `Plus ${consideredCount} ${consideredCount === 1 ? 'name' : 'names'} considered but not recommended as primary options. See the full report for details.`
     )
   }
   lines.push('')
@@ -455,11 +465,9 @@ function renderReportEmailText(report: ReportData): string {
   lines.push('  - IP Australia:  https://search.ipaustralia.gov.au/trademarks/search/quick')
   lines.push('  - WHOIS lookup:  https://www.whois.com/whois/')
   lines.push('')
-  lines.push('A research short-list, not a legal opinion. Registry')
-  lines.push('data (USPTO + EUIPO via Signa, WIPO Madrid) paired with real')
-  lines.push('domain availability (DNS + RDAP + WhoisJSON), ranked against')
-  lines.push('unregisterability criteria. Take it to a trademark attorney')
-  lines.push('before committing to a name.')
+  lines.push(
+    'A research short-list, not a legal opinion. This report combines preliminary domain and trademark-risk signals to help you decide which names are worth further review. Registry coverage is limited, and domain availability can change. Before registering a business, buying a domain, or filing a trademark, verify independently and consult a qualified professional.'
+  )
   lines.push('')
   lines.push('This is your permanent copy. Reply to this email with questions.')
   return lines.join('\n')

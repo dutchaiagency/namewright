@@ -170,7 +170,12 @@ export interface GenerateRequest {
 // Sanitized teaser returned by /api/preview and stored in job-status KV.
 // Contains only the fields needed to render the pre-paywall preview — no
 // trademarkNotes, domain breakdown, tldSignals, alternates, or dimension scores.
-export interface PreviewCandidate extends CandidateProposal {
+// teaserRationale is intentionally included (≤160 chars) for conversion; the
+// full rationale is only available in the paid report.
+export interface PreviewCandidate {
+  name: string
+  style: CandidateProposal['style']
+  teaserRationale: string
   trademarkRisk: 'low' | 'moderate' | 'high' | 'uncertain'
   triadLabel?: 'safe' | 'bold' | 'best' | 'avoid' | null
   source?: 'user_provided' | 'generated'
@@ -186,7 +191,7 @@ export function toPreviewCandidates(candidates: Candidate[]): PreviewCandidate[]
   return candidates.map((c) => ({
     name: c.name,
     style: c.style,
-    rationale: c.rationale,
+    teaserRationale: c.rationale.length > 160 ? c.rationale.slice(0, 160) + '…' : c.rationale,
     trademarkRisk: c.trademarkRisk,
     triadLabel: c.triadLabel,
     source: c.source,

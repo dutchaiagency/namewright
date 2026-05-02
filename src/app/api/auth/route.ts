@@ -6,6 +6,7 @@ import { validateEnv } from '@/lib/env'
 import { consumeAuthNonce } from '@/lib/kv'
 import { getReport } from '@/lib/r2'
 import { notifySlack } from '@/lib/alerts'
+import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
 
 export async function GET(request: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
   const reportId = request.nextUrl.searchParams.get('report_id')
   const nonce = request.nextUrl.searchParams.get('nonce')
 
-  if (!sessionId || !reportId) {
+  if (!sessionId || !reportId || !isValidUUID(reportId)) {
     return NextResponse.redirect(new URL('/', request.url))
   }
 

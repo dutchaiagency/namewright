@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { verifySession } from '@/lib/session'
 import { getReport } from '@/lib/r2'
 import { FullReport } from '@/components/FullReport'
+import { isValidUUID } from '@/lib/validation'
 
 // Next.js 15: searchParams is a Promise in server components
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
 
 export default async function ResultsPage({ searchParams }: Props) {
   const { report_id: reportId } = await searchParams
-  if (!reportId) redirect('/')
+  if (!reportId || !isValidUUID(reportId)) redirect('/')
 
   // Next.js 15: cookies() is async
   const cookieStore = await cookies()

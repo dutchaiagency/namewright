@@ -28,6 +28,8 @@ import { getReport } from '@/lib/r2'
 import { GET } from '@/app/api/auth/route'
 
 const BASE_URL = 'http://localhost:3000'
+const REPORT_ID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+const DIFFERENT_REPORT_ID = 'b2c3d4e5-f6a7-8901-bcde-f12345678901'
 
 function makeRequest(params: Record<string, string>) {
   const url = new URL('/api/auth', BASE_URL)
@@ -41,7 +43,7 @@ function mockStripeSession(overrides: object = {}) {
       sessions: {
         retrieve: jest.fn().mockResolvedValue({
           payment_status: 'paid',
-          metadata: { reportId: 'report-123' },
+          metadata: { reportId: REPORT_ID },
           ...overrides,
         }),
       },
@@ -68,17 +70,17 @@ describe('GET /api/auth', () => {
     mockStripeSession()
 
     const res = await GET(
-      makeRequest({ session_id: 'cs_test_abc', report_id: 'report-123', nonce: 'nonce-xyz' })
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
     )
 
     expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toContain('/results?report_id=report-123')
+    expect(res.headers.get('location')).toContain(`/results?report_id=${REPORT_ID}`)
 
     const cookie = res.headers.get('set-cookie') ?? ''
     expect(cookie).toContain('session=signed-token')
     expect(cookie).toContain('HttpOnly')
     expect(cookie.toLowerCase()).toContain('samesite=lax')
-    expect(signSession).toHaveBeenCalledWith('report-123', true, undefined)
+    expect(signSession).toHaveBeenCalledWith(REPORT_ID, true, undefined)
     expect(consumeAuthNonce).toHaveBeenCalledWith('cs_test_abc', 'nonce-xyz')
   })
 
@@ -90,7 +92,7 @@ describe('GET /api/auth', () => {
 
   it('returns 403 when nonce query param is missing', async () => {
     mockStripeSession()
-    const res = await GET(makeRequest({ session_id: 'cs_test_abc', report_id: 'report-123' }))
+    const res = await GET(makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID }))
     expect(res.status).toBe(403)
     expect(res.headers.get('set-cookie')).toBeNull()
     expect(consumeAuthNonce).not.toHaveBeenCalled()
@@ -101,7 +103,7 @@ describe('GET /api/auth', () => {
     ;(consumeAuthNonce as jest.Mock).mockResolvedValueOnce(false)
 
     const res = await GET(
-      makeRequest({ session_id: 'cs_test_abc', report_id: 'report-123', nonce: 'wrong-nonce' })
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'wrong-nonce' })
     )
     expect(res.status).toBe(403)
     expect(res.headers.get('set-cookie')).toBeNull()
@@ -112,7 +114,7 @@ describe('GET /api/auth', () => {
     // First call consumes the nonce; second call sees it gone.
     ;(consumeAuthNonce as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
 
-    const params = { session_id: 'cs_test_abc', report_id: 'report-123', nonce: 'nonce-xyz' }
+    const params = { session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' }
     const first = await GET(makeRequest(params))
     expect(first.status).toBe(307)
 
@@ -125,21 +127,21 @@ describe('GET /api/auth', () => {
     mockStripeSession({ payment_status: 'unpaid' })
 
     const res = await GET(
-      makeRequest({ session_id: 'cs_test_abc', report_id: 'report-123', nonce: 'nonce-xyz' })
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
     )
     expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toContain('/preview?report_id=report-123')
+    expect(res.headers.get('location')).toContain(`/preview?report_id=${REPORT_ID}`)
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 
   it('redirects to /preview when reportId in metadata does not match query param', async () => {
-    mockStripeSession({ metadata: { reportId: 'different-report' } })
+    mockStripeSession({ metadata: { reportId: DIFFERENT_REPORT_ID } })
 
     const res = await GET(
-      makeRequest({ session_id: 'cs_test_abc', report_id: 'report-123', nonce: 'nonce-xyz' })
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
     )
     expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toContain('/preview?report_id=report-123')
+    expect(res.headers.get('location')).toContain(`/preview?report_id=${REPORT_ID}`)
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 
@@ -153,11 +155,11 @@ describe('GET /api/auth', () => {
     })
 
     const res = await GET(
-      makeRequest({ session_id: 'cs_test_abc', report_id: 'report-123', nonce: 'nonce-xyz' })
+      makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' })
     )
     expect(res.status).toBe(307)
     expect(res.headers.get('location')).toBe(
-      'http://localhost:3000/payment/recovery?report_id=report-123&reason=stripe-retrieve-failed'
+      `http://localhost:3000/payment/recovery?report_id=${REPORT_ID}&reason=stripe-retrieve-failed`
     )
     expect(res.headers.get('set-cookie')).toBeNull()
   })

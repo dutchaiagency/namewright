@@ -1,18 +1,23 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getReport } from '@/lib/r2'
 import { toPreviewCandidates } from '@/lib/types'
+import { isValidUUID } from '@/lib/validation'
 
 // Privacy model: this endpoint is intentionally unauthenticated.
 // The preview is the pre-payment teaser shown to all visitors. Sensitive
-// details (trademark notes, domain breakdown, full rationale) are not
-// exposed — only summary, first 3 candidate names, and total count.
+// details (trademark notes, domain breakdown) are not exposed.
+// teaserRationale (≤160 chars) is intentionally included for conversion;
+// the full rationale requires a paid session.
 // The reportId is a UUIDv4 (122 bits of entropy), making brute-force
 // discovery infeasible. Rate limiting applies via the proxy middleware.
 export async function GET(request: NextRequest) {
   const reportId = request.nextUrl.searchParams.get('report_id')
 
-  if (!reportId) {
-    return NextResponse.json({ error: 'report_id is required' }, { status: 400 })
+  if (!reportId || !isValidUUID(reportId)) {
+    return NextResponse.json(
+      { error: 'report_id is required and must be a valid UUID' },
+      { status: 400 }
+    )
   }
 
   const report = await getReport(reportId)

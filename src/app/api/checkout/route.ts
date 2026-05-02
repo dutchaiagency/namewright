@@ -4,6 +4,7 @@ import Stripe from 'stripe'
 import stripe from '@/lib/stripe'
 import { validateEnv } from '@/lib/env'
 import { setAuthNonce } from '@/lib/kv'
+import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
 
 // Light server-side email check. Stripe's own validation runs again at
@@ -49,8 +50,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'reportId is required' }, { status: 400 })
   }
 
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-  if (typeof reportId !== 'string' || !UUID_RE.test(reportId)) {
+  if (typeof reportId !== 'string' || !isValidUUID(reportId)) {
     return NextResponse.json({ error: 'Invalid reportId' }, { status: 400 })
   }
 

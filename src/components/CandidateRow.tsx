@@ -94,7 +94,9 @@ export function CandidateRow({
 
       {/* Default visible: rationale + headline scores + trademark risk */}
       <div className="space-y-4">
-        <p className="text-sm leading-relaxed text-[#787774]">{c.rationale}</p>
+        <p className="text-sm leading-relaxed text-[#787774]">
+          {'teaserRationale' in c ? c.teaserRationale : c.rationale}
+        </p>
 
         {topPick && (
           <div

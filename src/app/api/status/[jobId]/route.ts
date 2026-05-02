@@ -1,4 +1,5 @@
 import { getJobStatus, isJobTimedOut } from '@/lib/kv'
+import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
 
 export const dynamic = 'force-dynamic'
@@ -10,8 +11,8 @@ const JOB_TIMEOUT_MS = process.env.JOB_TIMEOUT_MS
 export async function GET(req: Request, { params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params
 
-  if (!jobId) {
-    return new Response('Missing jobId', { status: 400 })
+  if (!jobId || !isValidUUID(jobId)) {
+    return new Response('Invalid jobId', { status: 400 })
   }
 
   const stream = new ReadableStream({

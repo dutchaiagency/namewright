@@ -4,14 +4,13 @@ import { renderToBuffer } from '@react-pdf/renderer'
 import { verifySession } from '@/lib/session'
 import { getReport, getReportPdf, saveReportPdf } from '@/lib/r2'
 import { ReportPdfDocument } from '@/components/ReportPdfDocument'
+import { isValidUUID } from '@/lib/validation'
 import logger from '@/lib/logger'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: reportId } = await params
 
-  if (!UUID_RE.test(reportId)) {
+  if (!isValidUUID(reportId)) {
     return NextResponse.json({ error: 'Invalid report ID' }, { status: 400 })
   }
 

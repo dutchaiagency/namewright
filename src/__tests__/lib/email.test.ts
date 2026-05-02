@@ -223,4 +223,73 @@ describe('renderReportEmail', () => {
     expect(text).toContain('.com: no records  |  available  |  available')
     expect(text).toContain('.io: active  |  —  |  —')
   })
+
+  it('plain-text disclaimer does not contain overclaiming language', () => {
+    const { text } = renderReportEmail(SAMPLE_REPORT)
+    const prohibited = [
+      'real domain availability',
+      'unregisterability criteria',
+      'WIPO Madrid',
+      'clearance',
+      'defensible',
+      'ownable',
+    ]
+    for (const term of prohibited) {
+      expect(text).not.toContain(term)
+    }
+  })
+
+  it('HTML and plain-text disclaimers both contain the conservative framing', () => {
+    const { html, text } = renderReportEmail(SAMPLE_REPORT)
+    expect(html).toContain('research short-list, not a legal opinion')
+    expect(text).toContain('research short-list, not a legal opinion')
+    expect(html).toContain('preliminary domain and trademark-risk signals')
+    expect(text).toContain('preliminary domain and trademark-risk signals')
+  })
+
+  it('plain-text uses decision-report section labels', () => {
+    const { text } = renderReportEmail(SAMPLE_REPORT)
+    expect(text).toContain('RECOMMENDED CANDIDATES')
+    expect(text).not.toContain('AVAILABLE NOW')
+  })
+
+  it('plain-text alternates label uses decision-report framing', () => {
+    const withConsidered: ReportData = {
+      ...SAMPLE_REPORT,
+      candidates: [
+        ...SAMPLE_REPORT.candidates,
+        {
+          name: 'Dropd',
+          style: 'invented',
+          rationale: 'Short but too many conflicts.',
+          trademarkRisk: 'high',
+          trademarkNotes: 'Multiple active conflicts.',
+          usability: 'considered',
+          domains: { tlds: { com: 'taken', io: 'taken' }, alternates: [] },
+        },
+      ],
+    }
+    const { text } = renderReportEmail(withConsidered)
+    expect(text).toContain('not recommended as primary options')
+    expect(text).not.toContain("couldn't register")
+  })
+
+  it('renders providerCaveat in HTML and plain-text when present', () => {
+    const withCaveat: ReportData = {
+      ...SAMPLE_REPORT,
+      providerCaveat:
+        'Some registry or domain sources were unavailable during this run, so readiness signals are lower-confidence.',
+    }
+    const { html, text } = renderReportEmail(withCaveat)
+    expect(html).toContain('Some registry or domain sources were unavailable')
+    expect(text).toContain('DATA SOURCE NOTE')
+    expect(text).toContain('Some registry or domain sources were unavailable')
+  })
+
+  it('omits providerCaveat section when null', () => {
+    const noCaveat: ReportData = { ...SAMPLE_REPORT, providerCaveat: null }
+    const { html, text } = renderReportEmail(noCaveat)
+    expect(html).not.toContain('DATA SOURCE NOTE')
+    expect(text).not.toContain('DATA SOURCE NOTE')
+  })
 })

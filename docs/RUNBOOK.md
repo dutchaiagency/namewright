@@ -632,7 +632,28 @@ Use the §7 template. Do NOT share a reportId in the refund email — the custom
 
 ---
 
-## 15. Open items for founder
+## 15. Rate limiting
+
+App-level rate limiting is enforced in `src/proxy.ts` (Next.js middleware), backed by Upstash KV. The middleware runs on every matching request before any handler.
+
+| Route           | Bucket     | Window | Max requests |
+| --------------- | ---------- | ------ | ------------ |
+| `/api/generate` | `generate` | 60 s   | 5 per IP     |
+| `/api/checkout` | `checkout` | 60 s   | 10 per IP    |
+| `/api/preview`  | `preview`  | 60 s   | 30 per IP    |
+| `/api/status/*` | `status`   | 60 s   | 120 per IP   |
+
+**Algorithm:** KV `INCR` + `EXPIRE NX`. The `NX` flag prevents resetting the window on every request — the TTL is only set once per window, so a KV blip mid-window doesn't restart the counter.
+
+**Fail-open:** if KV is unavailable, the middleware passes the request through. Legitimate users are never blocked by a KV outage, but abuse suppression is suspended until KV recovers.
+
+**Responses:** 429 Too Many Requests with a `Retry-After` header set to the remaining window TTL.
+
+**Scaling:** if `/api/generate` abuse drives up costs, lower `max` in `src/proxy.ts` or add Vercel WAF rules upstream.
+
+---
+
+## 16. Open items for founder
 
 These TBDs are flagged inline above. Resolve them before treating this as the working runbook:
 
