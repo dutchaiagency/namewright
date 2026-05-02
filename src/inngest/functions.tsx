@@ -157,11 +157,54 @@ export const generateReportJob = inngest.createFunction(
       throw err
     }
 
-    // Step 3: Save to permanent storage
+    // Step 3a: Persist JSON to R2 (fail-loud — without the artifact there is nothing to recover).
     try {
-      await step.run('save-report', async () => {
-        log.info({ event: 'step_started', step: 'save-report' }, 'step started')
+      await step.run('save-report-json', async () => {
+        log.info({ event: 'step_started', step: 'save-report-json' }, 'step started')
         await saveReport(reportId, report)
+      })
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err)
+      log.error(
+        { event: 'r2_save_failed', err: errMsg, reportId, requestId },
+        'R2 JSON save failed'
+      )
+      await notifySlack({
+        severity: 'critical',
+        title: 'R2 save failed for generated report',
+        details: { reportId, error: errMsg },
+        requestId,
+      })
+
+      await step.run('set-failed-status-r2-save', async () => {
+        await setJobStatus(jobId, {
+          status: 'failed',
+          error: 'Failed to save report. Please try again.',
+        })
+      })
+
+      await prisma.reportRecord
+        .upsert({
+          where: { id: reportId },
+          update: { status: 'FAILED', errorReason: errMsg },
+          create: { id: reportId, status: 'FAILED', errorReason: errMsg },
+        })
+        .catch((dbErr: unknown) => {
+          log.warn(
+            { err: dbErr instanceof Error ? dbErr.message : String(dbErr) },
+            'failed to update lifecycle status to FAILED after R2 save error'
+          )
+        })
+
+      throw err
+    }
+
+    // Step 3b: DB lifecycle row for READY_FOR_PREVIEW. Alert-and-continue on failure: R2 already has
+    // the source-of-truth JSON; checkout.session.completed webhook upserts ReportRecord on payment,
+    // so payment lifecycle self-heals. We still page Slack so ops can reconcile stale GENERATING rows.
+    const markPreviewResult = await step.run('mark-ready-for-preview', async () => {
+      log.info({ event: 'step_started', step: 'mark-ready-for-preview' }, 'step started')
+      try {
         await prisma.reportRecord.upsert({
           where: { id: reportId },
           update: {
@@ -178,41 +221,32 @@ export const generateReportJob = inngest.createFunction(
             candidateCount: report.candidates.length,
           },
         })
-      })
-    } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err)
-      log.error({ err: errMsg }, 'R2 save failed')
+        return { ok: true as const }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        return { ok: false as const, error: message }
+      }
+    })
+
+    if (!markPreviewResult.ok) {
+      log.warn(
+        {
+          event: 'db_lifecycle_update_failed',
+          reportId,
+          requestId,
+          err: markPreviewResult.error,
+        },
+        'ReportRecord upsert to READY_FOR_PREVIEW failed after R2 save; continuing job'
+      )
       await notifySlack({
         severity: 'critical',
-        title: 'R2 save failed for generated report',
-        details: { reportId, error: errMsg },
+        title: 'DB lifecycle update failed after R2 save',
+        details: { reportId, error: markPreviewResult.error },
         requestId,
       })
-
-      await step.run('set-failed-status-save', async () => {
-        await setJobStatus(jobId, {
-          status: 'failed',
-          error: 'Failed to save report. Please try again.',
-        })
-      })
-
-      await prisma.reportRecord
-        .upsert({
-          where: { id: reportId },
-          update: { status: 'FAILED', errorReason: errMsg },
-          create: { id: reportId, status: 'FAILED', errorReason: errMsg },
-        })
-        .catch((dbErr: unknown) => {
-          log.warn(
-            { err: dbErr instanceof Error ? dbErr.message : String(dbErr) },
-            'failed to update lifecycle status to FAILED after save error'
-          )
-        })
-
-      throw err
     }
 
-    // Step 3b: Render and save the immutable PDF artifact.
+    // Step 3c: Render and save the immutable PDF artifact.
     // Non-fatal — the JSON is the source of truth and is already saved.
     // If this step fails, the on-demand PDF route will render-and-cache
     // on first download. We log + page Slack but don't fail the job.
