@@ -188,8 +188,7 @@ describe('parseGenerateEventData', () => {
   })
 
   it('defaults nameType to company when omitted', () => {
-    const { nameType, ...rest } = baseBody()
-    const r = parseGenerateEventData(baseEvent({ body: rest }))
+    const r = parseGenerateEventData(baseEvent({ body: baseBody({ nameType: undefined }) }))
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.data.body.nameType).toBe('company')
