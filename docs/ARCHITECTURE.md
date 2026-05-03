@@ -109,7 +109,7 @@ with `retries: 0`.
 | 14            | `/preview`                   | Renders `FreePreview.tsx` (3 of N candidates) and the Stripe paywall CTA                                                                                                                                                                                                                                                                                   |
 | 15            | `/api/checkout`              | Creates Stripe Checkout session with `success_url` carrying `{session_id, report_id, nonce}`; nonce stored in KV with short TTL                                                                                                                                                                                                                            |
 | 16            | Stripe                       | User pays; redirects to `success_url`                                                                                                                                                                                                                                                                                                                      |
-| 17            | `/api/auth`                  | `peekAuthNonce` then `stripe.checkout.sessions.retrieve` + `getReport` from R2 (and DB mapping if signed-in); `consumeAuthNonce` (atomic `kv.getdel`) only after those succeed; then HttpOnly JWT via `signSession(reportId, true, existingUserId?)` (jose, HS256, 7d); redirects to `/results?report_id=...`                                              |
+| 17            | `/api/auth`                  | `peekAuthNonce` then `stripe.checkout.sessions.retrieve` + `getReport` from R2; `consumeAuthNonce` (atomic `kv.getdel`) before DB ownership sync or cookie; Prisma mapping if signed-in; HttpOnly JWT via `signSession` when needed (jose, HS256, 7d); redirects to `/results?report_id=...`                                                               |
 | 18            | `/results`                   | Reads JWT cookie → if `userId`, verify ownership via Prisma `ReportRecord`; else `session.reportId === reportId` → `getReport` from R2 → renders `FullReport.tsx`; offers PDF + email                                                                                                                                                                      |
 | 19 (parallel) | `/api/webhook`               | Stripe webhook fires asynchronously; verifies signature; **does not set cookies** (server-side, not browser); dispatches email-me-a-copy via Resend if requested at paywall; upserts `User` + `ReportRecord` rows in Postgres                                                                                                                              |
 | 20 (daily)    | `/api/cron/stripe-reconcile` | Detects paid Stripe sessions missing from storage (webhook-never-arrived failure mode); alerts Slack                                                                                                                                                                                                                                                       |
@@ -316,7 +316,8 @@ sequenceDiagram
   Auth->>R2: getReport(reportId)
 
   Auth->>KV: consumeAuthNonce (atomic getdel)
-  Note over Auth,KV: single-use after checks succeed; race losers get 403
+  Note over Auth,KV: after R2, before DB/cookie; race losers get 403
+  Auth->>Auth: prisma ownership sync if signed-in user
   Auth->>Auth: signSession(reportId, paid=true,<br/>existingSession?.userId)
   Auth-->>Browser: Set-Cookie: session=… (7d) + 303 → /results
   Browser->>User: render /results
@@ -326,8 +327,9 @@ The KV nonce is the CSRF guard — without it, an attacker who knew a
 victim's `session_id` could replay the success URL and drop a paid cookie
 into the victim's browser. The route **peeks** the nonce before Stripe/R2
 work so transient failures keep the success URL retryable; **`consumeAuthNonce`**
-uses atomic `kv.getdel` only after those checks pass, so the nonce is still
-single-use and concurrent winners are decided cleanly. **The cookie is set on
+uses atomic `kv.getdel` after paid+R2 verification but **before** Prisma ownership
+writes or setting the cookie, so only the winning request mutates `ReportRecord`.
+**The cookie is set on
 this browser-facing request, not on the Stripe webhook** — see ADR-001 for why
 the webhook path can't set cookies.
 

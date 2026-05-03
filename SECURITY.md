@@ -10,8 +10,9 @@ After a successful payment, Stripe redirects the browser to `/api/auth` with a o
 
 1. Calls `peekAuthNonce(stripeSessionId, nonce)` to confirm the nonce matches without deleting it (so Stripe/R2 failures remain retryable).
 2. Verifies Stripe `payment_status === 'paid'` against the live Stripe API.
-3. After R2 (and optional DB ownership sync for signed-in buyers), calls `consumeAuthNonce` — **atomic** via `kv.getdel`, so only one successful completion can delete the nonce; a concurrent replay loses at this step and receives `403`.
-4. Issues an HS256 JWT (`SESSION_SECRET` ≥ 32 bytes) with `reportId` and `paid: true`, 7-day expiry, in an `HttpOnly; Secure; SameSite=Lax` cookie.
+3. After R2 confirms the report exists, calls `consumeAuthNonce` — **atomic** via `kv.getdel`, before any Postgres ownership sync or cookie issuance, so concurrent replay losers receive `403` without mutating `ReportRecord`.
+4. If the buyer is signed in as a user, synchronously maps `ReportRecord` ownership in Postgres (otherwise skips DB writes).
+5. Issues an HS256 JWT (`SESSION_SECRET` ≥ 32 bytes) with `reportId` and `paid: true`, 7-day expiry, in an `HttpOnly; Secure; SameSite=Lax` cookie when minting a single-report session.
 
 ### Multi-report session via magic link (30 days)
 
@@ -24,7 +25,7 @@ Returning customers who want access to all past purchases use a passwordless ema
 
 ### Why `peekAuthNonce` plus `consumeAuthNonce`
 
-Stripe success URLs must stay retryable through Stripe/R2 hiccups, so the route **peeks** with `kv.get` before paid verification. **Single-use** is still enforced by `consumeAuthNonce` (`kv.getdel`) immediately before issuing the cookie. The read-then-delete pattern (`get` → conditional `del`) would not be atomic for the final consume step — two concurrent requests could both pass a plain read before either deletes — so `getdel` collapses read+delete for that step. Magic-link tokens use the same atomic pattern via `consumeMagicLink`.
+Stripe success URLs must stay retryable through Stripe/R2 hiccups, so the route **peeks** with `kv.get` before paid verification. **Single-use** is enforced by `consumeAuthNonce` (`kv.getdel`) after paid+R2 succeed and **before** ownership DB writes or the cookie, so losers cannot attach the report to the wrong account. A DB error after consume burns the nonce (rare); that trade-off avoids cross-session ownership races. The read-then-delete pattern (`get` → conditional `del`) would not be atomic for the final consume step — two concurrent requests could both pass a plain read before either deletes — so `getdel` collapses read+delete for that step. Magic-link tokens use the same atomic pattern via `consumeMagicLink`.
 
 ## Preview link privacy
 

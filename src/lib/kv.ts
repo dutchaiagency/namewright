@@ -11,7 +11,7 @@ export async function setAuthNonce(stripeSessionId: string, nonce: string): Prom
 
 // Reads the nonce without deleting. Returns true only when the stored value matches.
 // Used by `/api/auth` to validate the CSRF/session-fixation guard before Stripe/R2;
-// single-use is enforced later by `consumeAuthNonce` (atomic `getdel`).
+// single-use is enforced by `consumeAuthNonce` (atomic `getdel`) after paid+R2, before DB/cookie.
 export async function peekAuthNonce(
   stripeSessionId: string,
   providedNonce: string

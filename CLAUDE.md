@@ -80,7 +80,7 @@ This applies to: Next.js, Anthropic SDK, Stripe, jose, @vercel/kv, Tailwind CSS,
 Two parallel paths produce the same `session` cookie shape (HS256 JWT, verified by `verifySession`).
 
 **Stripe-redirect path (single-report, 7d):**
-Stripe payment → `/api/auth` GET → peek KV nonce → verify Stripe `payment_status=paid` (and R2 report exists) → consume nonce (`getdel`) → `signSession(reportId, paid, userId?)` → HttpOnly cookie (maxAge 604800) → redirect to `/results?report_id=…`. Preserves an existing `userId` from the cookie if present so a logged-in buyer keeps multi-report access on the same browser.
+Stripe payment → `/api/auth` GET → peek KV nonce → verify Stripe `payment_status=paid` (and R2 report exists) → consume nonce (`getdel`, before DB/cookie) → optional Prisma ownership sync if already a user session → `signSession(reportId, paid, userId?)` when minting single-report cookie → HttpOnly cookie (maxAge 604800) → redirect to `/results?report_id=…`. Preserves an existing `userId` from the cookie if present so a logged-in buyer keeps multi-report access on the same browser.
 
 **Magic-link path (multi-report, 30d):**
 `POST /api/auth/magic-link { email }` → `prisma.user.findUnique` (silent no-op for unknown emails — no enumeration) → `setMagicLink(token, email)` 15-min KV TTL → Resend email. `GET /api/auth/verify?token=…` → `consumeMagicLink` (atomic) → `signUserSession(userId)` 30d JWT → cookie → redirect to `/my-reports`. `POST /api/auth/logout` clears the cookie.

@@ -83,6 +83,14 @@ export async function GET(request: NextRequest) {
     )
   }
 
+  // Atomic single-use after paid + R2 verification, before DB or cookie side effects,
+  // so concurrent replay losers cannot mutate ReportRecord ownership. Stripe/R2 failures
+  // above leave the nonce intact (success URL still retryable).
+  const consumed = await consumeAuthNonce(sessionId, nonce)
+  if (!consumed) {
+    return NextResponse.json({ error: 'Invalid or expired auth link' }, { status: 403 })
+  }
+
   const cookieStore = await cookies()
   const existingToken = cookieStore.get('session')?.value ?? ''
   const existingSession = await verifySession(existingToken)
@@ -144,13 +152,6 @@ export async function GET(request: NextRequest) {
         new URL(`/payment/recovery?report_id=${reportId}&reason=db-mapping-failed`, request.url)
       )
     }
-  }
-
-  // Atomic single-use: only delete the nonce after Stripe/R2/DB checks succeed so transient
-  // failures leave the success URL retryable. Concurrent winners: first getdel wins.
-  const consumed = await consumeAuthNonce(sessionId, nonce)
-  if (!consumed) {
-    return NextResponse.json({ error: 'Invalid or expired auth link' }, { status: 403 })
   }
 
   const response = NextResponse.redirect(new URL(`/results?report_id=${reportId}`, request.url))

@@ -47,6 +47,6 @@ The only way to set a cookie in the user's browser is to respond to a request _f
 ## References
 
 - Implementation: `src/app/api/auth/route.ts`, `src/app/api/checkout/route.ts`, `src/app/api/webhook/route.ts`
-- CSRF guard: `peekAuthNonce` + `consumeAuthNonce` in `src/lib/kv.ts` (`kv.get` before Stripe/R2; atomic `kv.getdel` only after checks succeed)
+- CSRF guard: `peekAuthNonce` + `consumeAuthNonce` in `src/lib/kv.ts` (`kv.get` before Stripe/R2; atomic `kv.getdel` after paid+R2, before DB writes or cookie)
 - Cookie issuance: `signSession` in `src/lib/session.ts` (HS256 JWT, 7-day expiry)
 - Architecture context: `docs/ARCHITECTURE.md` §5 _Auth model_, §5.1 _Stripe-redirect auth flow_

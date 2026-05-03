@@ -148,15 +148,26 @@ describe('GET /api/auth', () => {
 
   it('returns 403 when consume loses a race after Stripe and R2 checks pass', async () => {
     mockStripeSession()
+    ;(verifySession as jest.Mock).mockResolvedValue({
+      kind: 'user',
+      userId: 'existing-user-id',
+      iat: 0,
+      exp: 9999999999,
+    })
     ;(consumeAuthNonce as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
 
     const params = { session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' }
     expect(await GET(makeRequest(params))).toMatchObject({ status: 307 })
+    const prismaCallsAfterWinner = (prisma.reportRecord.updateMany as jest.Mock).mock.calls.length
+    expect(prismaCallsAfterWinner).toBeGreaterThan(0)
 
     const loser = await GET(makeRequest(params))
     expect(loser.status).toBe(403)
     expect(loser.headers.get('set-cookie')).toBeNull()
     expect(consumeAuthNonce).toHaveBeenCalledTimes(2)
+    expect((prisma.reportRecord.updateMany as jest.Mock).mock.calls.length).toBe(
+      prismaCallsAfterWinner
+    )
   })
 
   it('redirects to /preview when payment_status is not paid', async () => {
@@ -303,7 +314,7 @@ describe('GET /api/auth', () => {
       `/payment/recovery?report_id=${REPORT_ID}&reason=db-mapping-failed`
     )
     expect(peekAuthNonce).toHaveBeenCalled()
-    expect(consumeAuthNonce).not.toHaveBeenCalled()
+    expect(consumeAuthNonce).toHaveBeenCalledWith('cs_test_abc', 'nonce-xyz')
   })
 
   it('overwrites an existing single_report session when a new report is purchased', async () => {
