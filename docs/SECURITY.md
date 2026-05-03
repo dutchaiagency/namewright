@@ -67,7 +67,10 @@ Stripe payment → `/api/auth?session_id=…&report_id=…&nonce=…`. Validatio
 
 1. **Nonce required.** Without it, SameSite=Lax would let a top-level GET
    set the victim's session cookie to a Stripe session of the attacker's
-   choosing. Server-side `consumeAuthNonce` is atomic via `kv.getdel`.
+   choosing. The route validates with `peekAuthNonce` (`kv.get`) before
+   Stripe/R2, then calls `consumeAuthNonce` (atomic `kv.getdel`) only after
+   those succeed so failed retrieves do not burn the nonce; replay or race
+   losers still get `403`.
 2. **Stripe verifies paid.** `stripe.checkout.sessions.retrieve` confirms
    `payment_status === 'paid'` and `metadata.reportId` matches.
 3. **Report must exist in R2.** `getReport(reportId)` — if missing, redirect home.

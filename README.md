@@ -226,9 +226,10 @@ There are two parallel auth paths. Both produce the same `session` cookie shape
 ```
 Stripe Checkout ─► success_url with {session_id, report_id, nonce}
   ─► GET /api/auth
-      ├─► consumeAuthNonce(session_id, nonce)        (atomic via kv.getdel)
+      ├─► peekAuthNonce(session_id, nonce)           (kv.get; must match)
       ├─► stripe.checkout.sessions.retrieve(session_id) — verify paid
       ├─► getReport(reportId) from R2 — verify exists
+      ├─► consumeAuthNonce(session_id, nonce)        (atomic via kv.getdel; single-use here)
       └─► signSession(reportId, paid=true, userId?) — 7d JWT
             └─► HttpOnly cookie, maxAge 604800
                   └─► redirect to /results?report_id=…

@@ -9,6 +9,17 @@ export async function setAuthNonce(stripeSessionId: string, nonce: string): Prom
   await kv.set(`auth-nonce:${stripeSessionId}`, nonce, { ex: NONCE_TTL_SECONDS })
 }
 
+// Reads the nonce without deleting. Returns true only when the stored value matches.
+// Used by `/api/auth` to validate the CSRF/session-fixation guard before Stripe/R2;
+// single-use is enforced later by `consumeAuthNonce` (atomic `getdel`).
+export async function peekAuthNonce(
+  stripeSessionId: string,
+  providedNonce: string
+): Promise<boolean> {
+  const stored = await kv.get<string>(`auth-nonce:${stripeSessionId}`)
+  return stored !== null && stored === providedNonce
+}
+
 // Returns true if the nonce matched and was consumed; false if missing or mismatched.
 // Atomic via DEL (kv.getdel) so a nonce can only be consumed once.
 export async function consumeAuthNonce(

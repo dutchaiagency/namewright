@@ -8,9 +8,10 @@ This document describes the security design decisions in Namewright. It is inten
 
 After a successful payment, Stripe redirects the browser to `/api/auth` with a one-time nonce. The route:
 
-1. Calls `consumeAuthNonce(stripeSessionId, nonce)` — **atomic** via `kv.getdel`, guaranteeing the nonce is consumed in a single operation. A second caller racing on the same nonce gets `null` and is rejected.
+1. Calls `peekAuthNonce(stripeSessionId, nonce)` to confirm the nonce matches without deleting it (so Stripe/R2 failures remain retryable).
 2. Verifies Stripe `payment_status === 'paid'` against the live Stripe API.
-3. Issues an HS256 JWT (`SESSION_SECRET` ≥ 32 bytes) with `reportId` and `paid: true`, 7-day expiry, in an `HttpOnly; Secure; SameSite=Lax` cookie.
+3. After R2 (and optional DB ownership sync for signed-in buyers), calls `consumeAuthNonce` — **atomic** via `kv.getdel`, so only one successful completion can delete the nonce; a concurrent replay loses at this step and receives `403`.
+4. Issues an HS256 JWT (`SESSION_SECRET` ≥ 32 bytes) with `reportId` and `paid: true`, 7-day expiry, in an `HttpOnly; Secure; SameSite=Lax` cookie.
 
 ### Multi-report session via magic link (30 days)
 
@@ -21,9 +22,9 @@ Returning customers who want access to all past purchases use a passwordless ema
 3. The customer clicks the link; `GET /api/auth/verify?token=…` calls `consumeMagicLink(token)` — **atomic** via `kv.getdel`. The token is read and deleted in a single round-trip, so a second request for the same token is immediately rejected rather than succeeding in a race window.
 4. On success, an HS256 JWT with `userId` is issued, 30-day expiry, same cookie flags.
 
-### Why `kv.getdel` for both nonces
+### Why `peekAuthNonce` plus `consumeAuthNonce`
 
-The read-then-delete pattern (`get` → conditional `del`) is not atomic under concurrent requests — two requests can both `get` the same value before either calls `del`. Using `kv.getdel` collapses both operations into a single command, eliminating the race window at the cost of one additional round-trip only when the key is absent (which is the normal state after first use).
+Stripe success URLs must stay retryable through Stripe/R2 hiccups, so the route **peeks** with `kv.get` before paid verification. **Single-use** is still enforced by `consumeAuthNonce` (`kv.getdel`) immediately before issuing the cookie. The read-then-delete pattern (`get` → conditional `del`) would not be atomic for the final consume step — two concurrent requests could both pass a plain read before either deletes — so `getdel` collapses read+delete for that step. Magic-link tokens use the same atomic pattern via `consumeMagicLink`.
 
 ## Preview link privacy
 

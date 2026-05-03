@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import stripe from '@/lib/stripe'
 import { signSession, verifySession } from '@/lib/session'
 import { validateAuthEnv } from '@/lib/env'
-import { consumeAuthNonce } from '@/lib/kv'
+import { consumeAuthNonce, peekAuthNonce } from '@/lib/kv'
 import { getReportDetailed } from '@/lib/r2'
 import { notifySlack } from '@/lib/alerts'
 import { isValidUUID } from '@/lib/validation'
@@ -28,8 +28,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid or expired auth link' }, { status: 403 })
   }
 
-  const nonceOk = await consumeAuthNonce(sessionId, nonce)
-  if (!nonceOk) {
+  const nonceValid = await peekAuthNonce(sessionId, nonce)
+  if (!nonceValid) {
     return NextResponse.json({ error: 'Invalid or expired auth link' }, { status: 403 })
   }
 
@@ -144,6 +144,13 @@ export async function GET(request: NextRequest) {
         new URL(`/payment/recovery?report_id=${reportId}&reason=db-mapping-failed`, request.url)
       )
     }
+  }
+
+  // Atomic single-use: only delete the nonce after Stripe/R2/DB checks succeed so transient
+  // failures leave the success URL retryable. Concurrent winners: first getdel wins.
+  const consumed = await consumeAuthNonce(sessionId, nonce)
+  if (!consumed) {
+    return NextResponse.json({ error: 'Invalid or expired auth link' }, { status: 403 })
   }
 
   const response = NextResponse.redirect(new URL(`/results?report_id=${reportId}`, request.url))

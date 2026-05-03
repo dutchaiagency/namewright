@@ -8,12 +8,57 @@ jest.mock('@vercel/kv', () => ({
 }))
 
 import { kv } from '@vercel/kv'
-import { setMagicLink, consumeMagicLink, isJobTimedOut, getJobStatus, setJobStatus } from '@/lib/kv'
+import {
+  peekAuthNonce,
+  consumeAuthNonce,
+  setMagicLink,
+  consumeMagicLink,
+  isJobTimedOut,
+  getJobStatus,
+  setJobStatus,
+} from '@/lib/kv'
 
 const mockKv = kv as { set: jest.Mock; get: jest.Mock; getdel: jest.Mock; del: jest.Mock }
 
 beforeEach(() => {
   jest.clearAllMocks()
+})
+
+describe('peekAuthNonce', () => {
+  it('returns true when kv.get returns a matching nonce without deleting', async () => {
+    mockKv.get.mockResolvedValueOnce('nonce-1')
+    await expect(peekAuthNonce('cs_abc', 'nonce-1')).resolves.toBe(true)
+    expect(mockKv.get).toHaveBeenCalledWith('auth-nonce:cs_abc')
+    expect(mockKv.getdel).not.toHaveBeenCalled()
+  })
+
+  it('returns false when the key is missing', async () => {
+    mockKv.get.mockResolvedValueOnce(null)
+    await expect(peekAuthNonce('cs_abc', 'nonce-1')).resolves.toBe(false)
+  })
+
+  it('returns false when the stored nonce does not match', async () => {
+    mockKv.get.mockResolvedValueOnce('other')
+    await expect(peekAuthNonce('cs_abc', 'nonce-1')).resolves.toBe(false)
+  })
+})
+
+describe('consumeAuthNonce', () => {
+  it('returns true and uses kv.getdel when the nonce matches', async () => {
+    mockKv.getdel.mockResolvedValueOnce('nonce-1')
+    await expect(consumeAuthNonce('cs_abc', 'nonce-1')).resolves.toBe(true)
+    expect(mockKv.getdel).toHaveBeenCalledWith('auth-nonce:cs_abc')
+  })
+
+  it('returns false when getdel returns null', async () => {
+    mockKv.getdel.mockResolvedValueOnce(null)
+    await expect(consumeAuthNonce('cs_abc', 'nonce-1')).resolves.toBe(false)
+  })
+
+  it('returns false when the stored value does not match', async () => {
+    mockKv.getdel.mockResolvedValueOnce('other')
+    await expect(consumeAuthNonce('cs_abc', 'nonce-1')).resolves.toBe(false)
+  })
 })
 
 describe('consumeMagicLink', () => {

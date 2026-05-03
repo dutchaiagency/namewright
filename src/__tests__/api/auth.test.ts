@@ -14,6 +14,7 @@ jest.mock('@/lib/env', () => ({
   validateAuthEnv: jest.fn(),
 }))
 jest.mock('@/lib/kv', () => ({
+  peekAuthNonce: jest.fn(),
   consumeAuthNonce: jest.fn(),
 }))
 jest.mock('@/lib/r2', () => ({
@@ -32,7 +33,7 @@ import { NextRequest } from 'next/server'
 import { cookies } from 'next/headers'
 import stripe from '@/lib/stripe'
 import { signSession, verifySession } from '@/lib/session'
-import { consumeAuthNonce } from '@/lib/kv'
+import { consumeAuthNonce, peekAuthNonce } from '@/lib/kv'
 import { getReportDetailed } from '@/lib/r2'
 import { prisma } from '@/lib/db'
 import { GET } from '@/app/api/auth/route'
@@ -74,6 +75,7 @@ describe('GET /api/auth', () => {
       status: 'found',
       report: { summary: 'mock', candidates: [], topPicks: [], recommendation: '' },
     })
+    ;(peekAuthNonce as jest.Mock).mockReset().mockResolvedValue(true)
     ;(consumeAuthNonce as jest.Mock).mockReset().mockResolvedValue(true)
     ;(prisma.reportRecord.updateMany as jest.Mock).mockReset().mockResolvedValue({ count: 1 })
     ;(prisma.reportRecord.createMany as jest.Mock).mockReset().mockResolvedValue({ count: 1 })
@@ -94,7 +96,11 @@ describe('GET /api/auth', () => {
     expect(cookie).toContain('HttpOnly')
     expect(cookie.toLowerCase()).toContain('samesite=lax')
     expect(signSession).toHaveBeenCalledWith(REPORT_ID)
+    expect(peekAuthNonce).toHaveBeenCalledWith('cs_test_abc', 'nonce-xyz')
     expect(consumeAuthNonce).toHaveBeenCalledWith('cs_test_abc', 'nonce-xyz')
+    expect((peekAuthNonce as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (consumeAuthNonce as jest.Mock).mock.invocationCallOrder[0]
+    )
   })
 
   it('redirects to / when session_id or report_id is missing', async () => {
@@ -108,24 +114,27 @@ describe('GET /api/auth', () => {
     const res = await GET(makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID }))
     expect(res.status).toBe(403)
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(peekAuthNonce).not.toHaveBeenCalled()
     expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 
   it('returns 403 when nonce does not match the stored value', async () => {
     mockStripeSession()
-    ;(consumeAuthNonce as jest.Mock).mockResolvedValueOnce(false)
+    ;(peekAuthNonce as jest.Mock).mockResolvedValueOnce(false)
 
     const res = await GET(
       makeRequest({ session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'wrong-nonce' })
     )
     expect(res.status).toBe(403)
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 
   it('returns 403 the second time the same nonce is presented', async () => {
     mockStripeSession()
-    // First call consumes the nonce; second call sees it gone.
-    ;(consumeAuthNonce as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    // First request passes peek + consume; second fails peek (nonce already deleted).
+    ;(peekAuthNonce as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    ;(consumeAuthNonce as jest.Mock).mockResolvedValueOnce(true)
 
     const params = { session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' }
     const first = await GET(makeRequest(params))
@@ -134,6 +143,20 @@ describe('GET /api/auth', () => {
     const second = await GET(makeRequest(params))
     expect(second.status).toBe(403)
     expect(second.headers.get('set-cookie')).toBeNull()
+    expect(consumeAuthNonce).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns 403 when consume loses a race after Stripe and R2 checks pass', async () => {
+    mockStripeSession()
+    ;(consumeAuthNonce as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+
+    const params = { session_id: 'cs_test_abc', report_id: REPORT_ID, nonce: 'nonce-xyz' }
+    expect(await GET(makeRequest(params))).toMatchObject({ status: 307 })
+
+    const loser = await GET(makeRequest(params))
+    expect(loser.status).toBe(403)
+    expect(loser.headers.get('set-cookie')).toBeNull()
+    expect(consumeAuthNonce).toHaveBeenCalledTimes(2)
   })
 
   it('redirects to /preview when payment_status is not paid', async () => {
@@ -145,6 +168,8 @@ describe('GET /api/auth', () => {
     expect(res.status).toBe(307)
     expect(res.headers.get('location')).toContain(`/preview?report_id=${REPORT_ID}`)
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(peekAuthNonce).toHaveBeenCalled()
+    expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 
   it('redirects to /preview when reportId in metadata does not match query param', async () => {
@@ -156,6 +181,8 @@ describe('GET /api/auth', () => {
     expect(res.status).toBe(307)
     expect(res.headers.get('location')).toContain(`/preview?report_id=${REPORT_ID}`)
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(peekAuthNonce).toHaveBeenCalled()
+    expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 
   it('redirects to payment recovery page when Stripe retrieve throws', async () => {
@@ -175,6 +202,8 @@ describe('GET /api/auth', () => {
       `http://localhost:3000/payment/recovery?report_id=${REPORT_ID}&reason=stripe-retrieve-failed`
     )
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(peekAuthNonce).toHaveBeenCalled()
+    expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 
   it('maps ReportRecord ownership and does not overwrite session when user is already signed in', async () => {
@@ -273,6 +302,8 @@ describe('GET /api/auth', () => {
     expect(res.headers.get('location')).toContain(
       `/payment/recovery?report_id=${REPORT_ID}&reason=db-mapping-failed`
     )
+    expect(peekAuthNonce).toHaveBeenCalled()
+    expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 
   it('overwrites an existing single_report session when a new report is purchased', async () => {
@@ -306,6 +337,8 @@ describe('GET /api/auth', () => {
       `http://localhost:3000/payment/recovery?report_id=${REPORT_ID}&reason=r2-storage-error`
     )
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(peekAuthNonce).toHaveBeenCalled()
+    expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 
   it('redirects to /payment/recovery with report-not-found when R2 report is missing', async () => {
@@ -320,5 +353,7 @@ describe('GET /api/auth', () => {
       `http://localhost:3000/payment/recovery?report_id=${REPORT_ID}&reason=report-not-found`
     )
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(peekAuthNonce).toHaveBeenCalled()
+    expect(consumeAuthNonce).not.toHaveBeenCalled()
   })
 })
