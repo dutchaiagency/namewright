@@ -5,7 +5,16 @@ jest.mock('dns/promises', () => ({
 }))
 
 import { resolveSoa, resolveNs, resolve4 } from 'dns/promises'
-import { checkAllDomains, aggregateDomainStatus, toDomainSlug } from '@/lib/dns'
+import * as dns from '@/lib/dns'
+
+const {
+  checkAllDomains,
+  aggregateDomainStatus,
+  toDomainSlug,
+  DOMAIN_CHECK_CONCURRENCY,
+  resetHostnameConcurrencyMetricsForTests,
+  getMaxHostnameChecksConcurrentForTests,
+} = dns
 import logger from '@/lib/logger'
 import type { CandidateProposal } from '@/lib/types'
 
@@ -398,6 +407,75 @@ describe('checkAllDomains', () => {
       const result = await checkAllDomains([CANDIDATES[0]], ['com'])
       expect(result.get('Acmely')?.tlds.com).toBe('for_sale')
     }
+  })
+
+  it('limits concurrent hostname checks to DOMAIN_CHECK_CONCURRENCY', async () => {
+    resetHostnameConcurrencyMetricsForTests()
+    const six: CandidateProposal[] = Array.from({ length: 6 }, (_, i) => ({
+      name: `Brand${i}`,
+      style: 'invented' as const,
+      rationale: 'x',
+    }))
+    const fiveTlds = ['com', 'io', 'co', 'net', 'xyz']
+    // Small delay so overlapping hostname tasks are observable (fast mocks otherwise
+    // complete before a second wave starts).
+    const delay = () => new Promise<void>((r) => setTimeout(r, 12))
+    mockResolveSoa.mockImplementation(async () => {
+      await delay()
+      return Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    })
+    mockResolveNs.mockImplementation(async () => {
+      await delay()
+      return Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    })
+    mockResolve4.mockImplementation(async () => {
+      await delay()
+      return Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }))
+    })
+    mockFetchByUrl({ 'rdap.org': { status: 404 } })
+
+    await checkAllDomains(six, fiveTlds)
+
+    expect(getMaxHostnameChecksConcurrentForTests()).toBeLessThanOrEqual(DOMAIN_CHECK_CONCURRENCY)
+    expect(getMaxHostnameChecksConcurrentForTests()).toBeGreaterThanOrEqual(2)
+    resetHostnameConcurrencyMetricsForTests()
+  })
+
+  it('does not call DNS for a non-sluggable name when paired with sluggable candidates', async () => {
+    const mixed: CandidateProposal[] = [
+      { name: '★☆', style: 'invented', rationale: 'x' },
+      CANDIDATES[0],
+    ]
+    mockDnsEnotfound()
+    mockFetchByUrl({ 'rdap.org': { status: 404 } })
+    mockResolveSoa.mockClear()
+
+    const result = await checkAllDomains(mixed, ['com'])
+
+    expect(mockResolveSoa).toHaveBeenCalledTimes(1)
+    expect(mockResolveSoa).toHaveBeenCalledWith('acmely.com')
+    expect(result.get('★☆')?.tlds.com).toBe('uncertain')
+    expect(result.get('Acmely')?.tlds.com).toBe('available')
+  })
+
+  it('isolates per-TLD DNS errors so other TLDs for the same candidate still resolve', async () => {
+    const timeout = Object.assign(new Error('ETIMEOUT'), { code: 'ETIMEOUT' })
+    const enotfound = Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })
+    mockResolveSoa.mockImplementation((host: string) =>
+      host === 'acmely.io' ? Promise.reject(timeout) : Promise.reject(enotfound)
+    )
+    mockResolveNs.mockImplementation((host: string) =>
+      host === 'acmely.io' ? Promise.reject(timeout) : Promise.reject(enotfound)
+    )
+    mockResolve4.mockImplementation((host: string) =>
+      host === 'acmely.io' ? Promise.reject(timeout) : Promise.reject(enotfound)
+    )
+    mockFetchByUrl({ 'rdap.org': { status: 404 } })
+
+    const result = await checkAllDomains([CANDIDATES[0]], ['com', 'io'])
+
+    expect(result.get('Acmely')?.tlds.io).toBe('uncertain')
+    expect(result.get('Acmely')?.tlds.com).toBe('available')
   })
 })
 

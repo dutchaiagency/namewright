@@ -205,10 +205,24 @@ export async function checkDomain(hostname: string): Promise<DomainCheck> {
   return { status, confidence, signals: { dns, rdap, registrar: dd } }
 }
 
-// Limits how many candidate hostnames are probed in parallel. Each hostname
-// still fans out to DNS + RDAP + registrar concurrently; this cap prevents
-// a 12-candidate × 5-TLD report from firing 180 outbound probes at once.
-const DOMAIN_CHECK_CONCURRENCY = 6
+// Caps concurrent **hostname** checks (each hostname still fans out to DNS +
+// RDAP + registrar in parallel). The previous candidate-level batching allowed
+// 6 candidates × 5 TLDs = 30 concurrent hostnames (~90 outbound probes); this
+// limits outbound fan-out to DOMAIN_CHECK_CONCURRENCY hostnames at a time.
+export const DOMAIN_CHECK_CONCURRENCY = 6
+
+/** Test-only: peak concurrent `checkDomain` calls inside `checkAllDomains`. */
+let hostnameCheckDepthForTests = 0
+let maxHostnameChecksConcurrentForTests = 0
+
+export function getMaxHostnameChecksConcurrentForTests(): number {
+  return maxHostnameChecksConcurrentForTests
+}
+
+export function resetHostnameConcurrencyMetricsForTests(): void {
+  hostnameCheckDepthForTests = 0
+  maxHostnameChecksConcurrentForTests = 0
+}
 
 async function runWithConcurrency<T>(
   tasks: Array<() => Promise<T>>,
@@ -248,46 +262,99 @@ export function toDomainSlug(name: string): string | null {
   return slug.length > 0 ? slug : null
 }
 
+function uncertainAvailabilityAllTlds(tlds: string[]): DomainAvailability {
+  const fallbackSignals: DomainSignals = { dns: null, rdap: null, registrar: null }
+  return {
+    tlds: Object.fromEntries(tlds.map((tld) => [tld, 'uncertain' as DomainStatus])),
+    tldSignals: Object.fromEntries(tlds.map((tld) => [tld, fallbackSignals])),
+    alternates: [],
+  }
+}
+
 export async function checkAllDomains(
   candidates: CandidateProposal[],
   tlds: string[]
 ): Promise<Map<string, DomainAvailability>> {
-  const tasks = candidates.map((c) => async () => {
-    const slug = toDomainSlug(c.name)
-    if (!slug) {
-      // Name has no valid DNS characters — mark all signals uncertain.
-      const fallbackSignals: DomainSignals = { dns: null, rdap: null, registrar: null }
-      const availability: DomainAvailability = {
-        tlds: Object.fromEntries(tlds.map((tld) => [tld, 'uncertain' as DomainStatus])),
-        tldSignals: Object.fromEntries(tlds.map((tld) => [tld, fallbackSignals])),
-        alternates: [],
-      }
-      return { name: c.name, availability }
+  const slugByName = new Map(candidates.map((c) => [c.name, toDomainSlug(c.name)] as const))
+
+  type HostnameMeta = { name: string; tld: string }
+  const hostnameMeta: HostnameMeta[] = []
+  const hostnameTasks: Array<() => Promise<DomainCheck>> = []
+
+  for (const c of candidates) {
+    const slug = slugByName.get(c.name)
+    if (!slug) continue
+
+    for (const tld of tlds) {
+      const hostname = `${slug}.${tld}`
+      hostnameMeta.push({ name: c.name, tld })
+      hostnameTasks.push(async () => {
+        hostnameCheckDepthForTests++
+        maxHostnameChecksConcurrentForTests = Math.max(
+          maxHostnameChecksConcurrentForTests,
+          hostnameCheckDepthForTests
+        )
+        try {
+          return await checkDomain(hostname)
+        } finally {
+          hostnameCheckDepthForTests--
+        }
+      })
     }
-    const checks = await Promise.all(tlds.map((tld) => checkDomain(`${slug}.${tld}`)))
+  }
+
+  const settled =
+    hostnameTasks.length > 0
+      ? await runWithConcurrency(hostnameTasks, DOMAIN_CHECK_CONCURRENCY)
+      : []
+
+  const nullSignals: DomainSignals = { dns: null, rdap: null, registrar: null }
+  const checksByCandidate = new Map<string, Map<string, DomainCheck | null>>()
+
+  for (let i = 0; i < hostnameMeta.length; i++) {
+    const { name, tld } = hostnameMeta[i]
+    const row = settled[i]
+    if (!checksByCandidate.has(name)) checksByCandidate.set(name, new Map())
+    const inner = checksByCandidate.get(name)!
+    if (row.status === 'fulfilled') {
+      inner.set(tld, row.value)
+    } else {
+      inner.set(tld, null)
+    }
+  }
+
+  const out = new Map<string, DomainAvailability>()
+
+  for (const c of candidates) {
+    const slug = slugByName.get(c.name)
+    if (!slug) {
+      out.set(c.name, uncertainAvailabilityAllTlds(tlds))
+      continue
+    }
+
+    const perTld = checksByCandidate.get(c.name) ?? new Map()
     const availability: DomainAvailability = {
-      tlds: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].status])),
-      tldSignals: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].signals])),
-      tldConfidence: Object.fromEntries(tlds.map((tld, i) => [tld, checks[i].confidence])),
+      tlds: {},
+      tldSignals: {},
+      tldConfidence: {},
       alternates: [],
     }
-    return { name: c.name, availability }
-  })
 
-  const settled = await runWithConcurrency(tasks, DOMAIN_CHECK_CONCURRENCY)
+    for (const tld of tlds) {
+      const check = perTld.get(tld)
+      if (check) {
+        availability.tlds[tld] = check.status
+        availability.tldSignals![tld] = check.signals
+        availability.tldConfidence![tld] = check.confidence
+      } else {
+        availability.tlds[tld] = 'uncertain'
+        availability.tldSignals![tld] = { ...nullSignals }
+        availability.tldConfidence![tld] = computeDomainConfidence(null, null)
+      }
+    }
 
-  return new Map(
-    settled.map((result, i) => {
-      if (result.status === 'fulfilled') {
-        return [result.value.name, result.value.availability]
-      }
-      const fallbackSignals: DomainSignals = { dns: null, rdap: null, registrar: null }
-      const fallback: DomainAvailability = {
-        tlds: Object.fromEntries(tlds.map((tld) => [tld, 'uncertain' as DomainStatus])),
-        tldSignals: Object.fromEntries(tlds.map((tld) => [tld, fallbackSignals])),
-        alternates: [],
-      }
-      return [candidates[i].name, fallback]
-    })
-  )
+    out.set(c.name, availability)
+  }
+
+  return out
 }
