@@ -7,6 +7,7 @@ import { consumeAuthNonce, peekAuthNonce } from '@/lib/kv'
 import { getReportDetailed } from '@/lib/r2'
 import { notifySlack } from '@/lib/alerts'
 import { isValidUUID } from '@/lib/validation'
+import { sessionCookieOptions, SINGLE_REPORT_SESSION_MAX_AGE_SECONDS } from '@/lib/session-cookie'
 import logger from '@/lib/logger'
 import { prisma } from '@/lib/db'
 
@@ -160,13 +161,8 @@ export async function GET(request: NextRequest) {
   if (!existingSession || existingSession.kind !== 'user') {
     const token = await signSession(reportId)
     response.cookies.set({
-      name: 'session',
+      ...sessionCookieOptions(SINGLE_REPORT_SESSION_MAX_AGE_SECONDS),
       value: token,
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 604800,
     })
   }
 

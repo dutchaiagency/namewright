@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { consumeMagicLink } from '@/lib/kv'
 import { prisma } from '@/lib/db'
 import { signUserSession } from '@/lib/session'
+import { sessionCookieOptions, USER_SESSION_MAX_AGE_SECONDS } from '@/lib/session-cookie'
 
 // base64url 32 bytes = 43 chars
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
@@ -28,13 +29,8 @@ export async function GET(request: NextRequest) {
   const response = NextResponse.redirect(new URL('/my-reports', request.url))
 
   response.cookies.set({
-    name: 'session',
+    ...sessionCookieOptions(USER_SESSION_MAX_AGE_SECONDS),
     value: sessionToken,
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 30 * 24 * 60 * 60, // 30 days
   })
 
   return response
